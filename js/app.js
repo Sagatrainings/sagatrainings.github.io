@@ -39,7 +39,7 @@
     var man = {
       name: 'Saga Trainings', short_name: 'Saga', display: 'standalone', background_color: '#0A192F', theme_color: '#0A192F',
       start_url: base + '?c=' + encodeURIComponent(JETON), scope: base,
-      icons: [{ src: base + 'img/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: base + 'img/icon-512.png', sizes: '512x512', type: 'image/png' }]
+      icons: [{ src: base + 'img/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: base + 'img/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
     };
     var l = document.createElement('link'); l.rel = 'manifest';
     l.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(man));
@@ -102,7 +102,12 @@
     else if (v === 'planning') h = vPlanning();
     else h = vAccueil();
     var full = v === 'workout' || v === 'planning';
+    var key = v + '|' + (st.histWeek || ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
+    root.classList.toggle('static', key === st.lastKey);
+    root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
+    st.lastKey = key; st.lastSheet = sk;
     root.innerHTML = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
+    st.anim = null;
   }
 
   function nav() {
@@ -197,7 +202,7 @@
       '<span style="transition:transform .2s;display:flex;' + (isOpen ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 22, 'var(--soft)', 2.2) + '</span></span></button>';
     var body = '';
     if (isOpen) {
-      body = '<div class="col" style="gap:12px;animation:fadein .28s ease">' + blocs(exos) +
+      body = '<div class="col" style="gap:12px;' + (st.anim === s.id ? 'animation:fadein .28s ease' : '') + '">' + blocs(exos) +
         (done ? '<div class="muted" style="font-size:12px;text-align:center">Séance validée' + (m.retSe[s.id].date ? ' le ' + S.dateCourte(S.parse(m.retSe[s.id].date)) : '') + '</div>'
           : '<button class="btn" data-act="valider" data-id="' + E(s.id) + '">VALIDER LA SÉANCE</button>') + '</div>';
     }
@@ -456,7 +461,7 @@
       case 'toggle':
         var s = m.seances.filter(function (x) { return x.id === id; })[0];
         var curOpen = st.open[id] !== undefined ? st.open[id] : (!S.faite(m, s) && estAujourdhui(s));
-        st.open[id] = !curOpen; render(); break;
+        st.open[id] = !curOpen; st.anim = id; render(); break;
       case 'note': st.sheet = { type: 'exercice', id: id }; st.target = 'moi'; render(); break;
       case 'meal': st.sheet = { type: 'repas', id: id }; st.target = 'moi'; render(); break;
       case 'target': var ta = document.getElementById('note'); if (ta) st.sheet.draft = ta.value; st.target = v; render(); break;

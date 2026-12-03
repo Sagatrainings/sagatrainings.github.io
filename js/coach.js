@@ -67,6 +67,10 @@
 
   /* ---------- Rendu ---------- */
   function render() {
+    var key = st.view + '|' + (st.cid || ''), sk = st.adj ? st.adj.msgId : '';
+    root.classList.toggle('static', key === st.lastKey);
+    root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
+    st.lastKey = key; st.lastSheet = sk;
     if (st.view === 'fiche') {
       root.innerHTML = vFiche() + (st.adj ? vAdj() : '');
       var sel = root.querySelector('[data-act=wk][data-v="' + st.wk + '"]');
@@ -126,7 +130,7 @@
     var status = done ? (d ? S.jourCourt(d) + ' ' + d.getDate() + ' · ' : '') + 'faite' : d ? (d < t ? S.jourCourt(d) + ' ' + d.getDate() + ' · en retard' : S.jourCourt(d) + ' ' + d.getDate() + ' · prévue') : 'pas encore placée';
     var body = '';
     if (open) {
-      body = '<div class="col" style="gap:6px;animation:fadein .28s ease"><div style="display:grid;grid-template-columns:minmax(0,1fr) 54px 40px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px;padding:0 8px"><span>Prescrit</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' +
+      body = '<div class="col" style="gap:6px;' + (st.anim === s.id ? 'animation:fadein .28s ease' : '') + '"><div style="display:grid;grid-template-columns:minmax(0,1fr) 54px 40px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px;padding:0 8px"><span>Prescrit</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' +
         exos.map(function (e) { return ligne(m, e, unread); }).join('') + '</div>';
     }
     return '<section class="card" style="gap:8px;border:2px solid ' + (u ? 'var(--red)' : 'transparent') + '"><button data-act="day" data-id="' + E(s.id) + '" style="background:none;border:none;padding:0;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;text-align:left">' +
@@ -144,7 +148,7 @@
       '<span class="col" style="min-width:0"><span class="row" style="font-size:13px;font-weight:700;gap:6px">' + E(e.nom) + (u ? '<span class="dot"></span>' : (msgs.length ? '<span class="dot" style="background:var(--blue-l)"></span>' : '')) + '</span><span class="muted" style="font-size:11px">' + E(e.cible) + '</span></span>' +
       '<span style="text-align:right;font-size:13px;font-weight:600">' + E(kg) + '</span><span class="soft" style="text-align:right;font-size:13px;font-weight:600">' + E(r.rpe || '–') + '</span></button>';
     var body = open ? msgs.map(function (x) {
-      return '<div class="col" style="background:var(--bg);border-radius:10px;padding:10px 12px;gap:8px;animation:fadein .28s ease"><span class="over" style="font-size:10px">Message de ' + E(m.c.prenom) + ' · ' + S.dateCourte(S.parse(x.date)) + '</span><span style="font-size:13px;line-height:1.45">' + E(x.texte) + '</span>' + actions(m, x, e) + '</div>';
+      return '<div class="col" style="background:var(--bg);border-radius:10px;padding:10px 12px;gap:8px;' + (st.anim === e.id ? 'animation:fadein .28s ease' : '') + '"><span class="over" style="font-size:10px">Message de ' + E(m.c.prenom) + ' · ' + S.dateCourte(S.parse(x.date)) + '</span><span style="font-size:13px;line-height:1.45">' + E(x.texte) + '</span>' + actions(m, x, e) + '</div>';
     }).join('') : '';
     return '<div class="col" style="gap:6px;border-radius:10px;padding:8px;' + (u ? 'background:#3A1620;outline:2px solid var(--red)' : '') + '">' + head + body + '</div>';
   }
@@ -200,8 +204,8 @@
       case 'open': st.cid = id; st.view = 'fiche'; st.wk = null; st.day = null; st.ex = null; window.scrollTo(0, 0); render(); break;
       case 'back': st.view = 'liste'; render(); break;
       case 'wk': st.wk = +el.getAttribute('data-v'); st.day = null; st.ex = null; render(); break;
-      case 'day': st.day = st.day === id ? null : id; st.ex = null; render(); break;
-      case 'ex': st.ex = st.ex === id ? null : id; render(); break;
+      case 'day': st.day = st.day === id ? null : id; st.ex = null; st.anim = id; render(); st.anim = null; break;
+      case 'ex': st.ex = st.ex === id ? null : id; st.anim = id; render(); st.anim = null; break;
       case 'quick':
         var txt = el.getAttribute('data-v');
         marquer(m, id, txt === '👍' ? '👍' : txt); toast('Réponse envoyée'); break;
