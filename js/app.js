@@ -33,16 +33,12 @@
     try { return localStorage.getItem('saga_jeton'); } catch (e) { return null; }
   }
   var JETON = jeton();
+  /* Android : manifeste fixe (l'appli installée retrouve le lien grâce au stockage local).
+     iPhone : pas de manifeste, l'écran d'accueil garde l'adresse complète avec le lien personnel. */
   function manifest() {
-    if (!JETON) return;
-    var base = location.origin + '/';
-    var man = {
-      name: 'Saga Trainings', short_name: 'Saga', display: 'standalone', background_color: '#0A192F', theme_color: '#0A192F',
-      start_url: base + '?c=' + encodeURIComponent(JETON), scope: base,
-      icons: [{ src: base + 'img/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: base + 'img/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
-    };
-    var l = document.createElement('link'); l.rel = 'manifest';
-    l.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(man));
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) return;
+    var l = document.createElement('link'); l.rel = 'manifest'; l.href = '/manifest.webmanifest?v=3';
     document.head.appendChild(l);
   }
 
