@@ -42,14 +42,31 @@
     document.head.appendChild(l);
   }
 
-  /* ---------- Chargement ---------- */
+  /* ---------- Chargement ----------
+     Affichage immédiat depuis la mémoire du téléphone, puis mise à jour discrète depuis la base. */
+  var CK = 'saga_cache_' + (JETON || '');
+  function lireCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
+  function ecrireCache(d) { try { localStorage.setItem(CK, JSON.stringify(d)); } catch (e) {} }
+  function occupe() {
+    var a = document.activeElement;
+    return !!st.sheet || st.view === 'workout' || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName));
+  }
   function load(silent) {
-    if (!silent) root.innerHTML = '<div class="loader"><div class="spin"></div>Chargement de ta saga…</div>';
+    if (!silent) {
+      var c = lireCache();
+      if (c) { st.m = S.model(c); autoPlanning(); render(); silent = true; }
+      else root.innerHTML = '<div class="loader"><div class="spin"></div>Chargement de ta saga…</div>';
+    }
+    var seq = st.wseq || 0, premier = !st.m;
     return S.api('client.load', { jeton: JETON }).then(function (d) {
+      ecrireCache(d);
+      if ((st.pending || 0) > 0 || (st.wseq || 0) !== seq) { setTimeout(function () { load(true); }, 1500); return; }
+      if (!premier && occupe()) { setTimeout(function () { load(true); }, 3000); return; }
       st.m = S.model(d);
-      if (!silent) autoPlanning();
+      if (premier) autoPlanning();
       render();
     }).catch(function (e) {
+      if (!premier && String(e.message).indexOf('lien_invalide') < 0) return; // hors ligne : on garde l'affichage en mémoire
       root.innerHTML = '<div class="loader"><div class="h2">Oups</div><div class="soft" style="text-align:center;max-width:300px">' +
         (String(e.message).indexOf('lien_invalide') >= 0 ? 'Ce lien ne fonctionne pas. Demande à ton coach ton lien personnel.' : 'Impossible de charger tes données. Vérifie ta connexion et réessaie.') +
         '</div><button class="btn" style="max-width:240px" data-act="reload">RÉESSAYER</button></div>';
@@ -58,7 +75,10 @@
 
   function save(action, payload) {
     payload.jeton = JETON;
-    return S.api(action, payload).catch(function () { toast('Pas enregistré : vérifie ta connexion'); throw new Error('save'); });
+    st.pending = (st.pending || 0) + 1; st.wseq = (st.wseq || 0) + 1;
+    return S.api(action, payload).then(function (r) {
+      st.pending--; if (!st.pending) load(true); return r;
+    }).catch(function () { st.pending--; toast('Pas enregistré : vérifie ta connexion'); throw new Error('save'); });
   }
 
   /* Planning : à partir du dimanche, tant que la semaine suivante n'est pas verrouillée. */
@@ -535,7 +555,7 @@
   function startTimer() { stopTimer(true); st.timer = setInterval(tick, 250); }
   function stopTimer(keep) { if (st.timer) clearInterval(st.timer); st.timer = null; if (!keep) keepAwake(false); }
 
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && st.m && !st.sheet && st.view !== 'workout' && st.view !== 'planning') load(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && st.m) load(true); });
 
   /* ---------- Démarrage ---------- */
   if (!JETON) {

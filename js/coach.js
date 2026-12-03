@@ -32,13 +32,24 @@
     var pw = document.getElementById('pw'); if (pw) pw.focus();
   }
 
+  function lireCache() { try { return JSON.parse(localStorage.getItem('saga_coach_cache') || 'null'); } catch (e) { return null; } }
+  function appliquer(list) { st.clients = list.map(function (d) { var m = S.model(d); m.p = S.progression(m); return m; }); }
   function load(silent) {
-    if (!silent) loader('Chargement de tes clients…');
+    var premier = !st.clients.length;
+    if (!silent) {
+      var c = lireCache();
+      if (c) { appliquer(c); render(); premier = false; } else loader('Chargement de tes clients…');
+    }
+    var seq = st.wseq || 0;
     return S.api('coach.load', { token: st.token }).then(function (list) {
-      st.clients = list.map(function (d) { var m = S.model(d); m.p = S.progression(m); return m; });
+      try { localStorage.setItem('saga_coach_cache', JSON.stringify(list)); } catch (e) {}
+      if ((st.pending || 0) > 0 || (st.wseq || 0) !== seq) { setTimeout(function () { load(true); }, 1500); return; }
+      var a = document.activeElement;
+      if (!premier && (st.adj || (a && /INPUT|TEXTAREA/.test(a.tagName)))) { setTimeout(function () { load(true); }, 3000); return; }
+      appliquer(list);
       render();
     }).catch(function (e) {
-      if (String(e.message).indexOf('session') >= 0) { st.token = null; try { localStorage.removeItem('saga_coach'); } catch (x) {} start(); }
+      if (String(e.message).indexOf('session') >= 0) { st.token = null; st.clients = []; try { localStorage.removeItem('saga_coach'); localStorage.removeItem('saga_coach_cache'); } catch (x) {} start(); }
       else vErreur();
     });
   }
@@ -214,8 +225,8 @@
       case 'closeadj': st.adj = null; render(); break;
       case 'savecue':
         var cue = document.getElementById('cue').value.trim(), e = exById(m, st.adj.exId), nx = S.prochainSimilaire(m, e);
-        if (nx) { nx.ex.consigne = cue; S.api('coach.setConsigne', { token: st.token, exercice_id: nx.ex.id, consigne: cue }).catch(function () { toast('Pas enregistré, réessaie'); }); }
-        else S.api('coach.setConsigne', { token: st.token, client_id: m.c.id, exercice: e.nom, consigne: cue }).catch(function () { toast('Pas enregistré, réessaie'); });
+        if (nx) { nx.ex.consigne = cue; ecrire('coach.setConsigne', { token: st.token, exercice_id: nx.ex.id, consigne: cue }); }
+        else ecrire('coach.setConsigne', { token: st.token, client_id: m.c.id, exercice: e.nom, consigne: cue });
         st.adj = null; render(); toast(nx ? 'Consigne mise à jour' : 'Consigne gardée en attente'); break;
     }
   });
@@ -224,14 +235,19 @@
     var x = m.msgs.filter(function (y) { return y.id === msgId; })[0]; if (!x) return;
     x.lu = 'oui'; if (reponse) x.reponse = reponse;
     render();
-    S.api('coach.reply', { token: st.token, message_id: msgId, reponse: reponse || '' }).catch(function () { toast('Pas enregistré, vérifie ta connexion'); });
+    ecrire('coach.reply', { token: st.token, message_id: msgId, reponse: reponse || '' });
+  }
+  function ecrire(action, payload) {
+    st.pending = (st.pending || 0) + 1; st.wseq = (st.wseq || 0) + 1;
+    return S.api(action, payload).then(function () { st.pending--; if (!st.pending) load(true); })
+      .catch(function () { st.pending--; toast('Pas enregistré, vérifie ta connexion'); });
   }
   function connecte(r) { st.token = r.token; try { localStorage.setItem('saga_coach', r.token); } catch (e) {} load(); }
 
   root.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && (ev.target.id === 'pw' || ev.target.id === 'pw2')) { var b = root.querySelector('[data-act=login],[data-act=create]'); if (b) b.click(); }
   });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && st.token && !st.adj) load(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && st.token && st.clients.length) load(true); });
 
   start();
   if ('serviceWorker' in navigator && !window.SAGA_MOCK) navigator.serviceWorker.register('/sw.js').catch(function () {});
