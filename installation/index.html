@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Installation du script · Saga Trainings</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#0A192F;color:#fff;font-family:Montserrat,system-ui,sans-serif;line-height:1.55}
+  main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-family:Oswald,sans-serif;font-size:34px;letter-spacing:.5px;margin:0 0 6px}
+  .sub{color:#C9CED6;margin:0 0 28px}
+  ol{padding:0;margin:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:14px}
+  li{background:#112640;border-radius:16px;padding:16px 18px 16px 60px;position:relative;counter-increment:s}
+  li::before{content:counter(s);position:absolute;left:16px;top:16px;width:30px;height:30px;border-radius:50%;background:#D92525;font-family:Oswald,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center}
+  li b{color:#fff}
+  li p{margin:4px 0;color:#C9CED6}
+  .k{display:inline-block;background:#0A192F;border:1px solid #2A4468;border-radius:8px;padding:1px 8px;color:#fff;font-weight:600;white-space:nowrap}
+  a{color:#7FA6D6}
+  button{font-family:Oswald,sans-serif;font-size:18px;letter-spacing:1px;border:none;border-radius:14px;height:52px;padding:0 22px;background:#D92525;color:#fff;cursor:pointer;margin-top:8px;transition:transform .18s,background-color .25s}
+  button:active{transform:scale(.96)}
+  button.done{background:#1E3555}
+  .note{margin-top:28px;font-size:14px;color:#959595}
+</style>
+</head>
+<body>
+<main>
+  <h1>INSTALLER LE SCRIPT</h1>
+  <p class="sub">À faire une seule fois, sur ordinateur. Compte 5 minutes.</p>
+  <ol>
+    <li><b>Copie le code.</b>
+      <p>Touche le bouton : le code est copié, tu n'as rien à sélectionner.</p>
+      <button id="copy">COPIER LE CODE</button>
+    </li>
+    <li><b>Ouvre ta base.</b>
+      <p>Ouvre <a href="https://docs.google.com/spreadsheets/d/1J4kf3JwN96E2FKU4STpZU_LxpIpO1XY9iuq_w3dvE0A/edit" target="_blank" rel="noopener">Base Saga – ne pas modifier</a>, puis dans le menu du haut : <span class="k">Extensions</span> → <span class="k">Apps Script</span>.</p>
+    </li>
+    <li><b>Colle le code.</b>
+      <p>Un éditeur s'ouvre avec quelques lignes déjà écrites. Clique dedans, fais <span class="k">Ctrl + A</span> pour tout sélectionner, puis <span class="k">Ctrl + V</span> pour coller.</p>
+      <p>Clique sur l'icône de disquette (Enregistrer).</p>
+    </li>
+    <li><b>Publie-le.</b>
+      <p>En haut à droite : <span class="k">Déployer</span> → <span class="k">Nouveau déploiement</span>.</p>
+      <p>Clique sur la roue dentée à côté de « Sélectionner le type » et choisis <span class="k">Application Web</span>.</p>
+      <p>Règle : Exécuter en tant que <span class="k">Moi</span>, Qui a accès <span class="k">Tout le monde</span>. Puis <span class="k">Déployer</span>.</p>
+    </li>
+    <li><b>Autorise l'accès.</b>
+      <p>Google te demande l'autorisation : <span class="k">Autoriser l'accès</span>, choisis ton compte Gmail.</p>
+      <p>Si un écran dit « Google n'a pas validé cette application » : c'est normal pour un script personnel. Clique sur <span class="k">Paramètres avancés</span>, puis sur <span class="k">Accéder à … (non sécurisé)</span>, puis <span class="k">Autoriser</span>.</p>
+    </li>
+    <li><b>Envoie-moi l'adresse.</b>
+      <p>Google affiche une « URL de l'application Web » qui commence par <span class="k">https://script.google.com/macros/s/</span>. Copie-la et colle-la-moi dans la conversation.</p>
+    </li>
+  </ol>
+  <p class="note">Ce script relie l'application Saga Trainings à ta base Google. Il ne contient aucune donnée et ne donne accès à rien sans les liens personnels de tes clients ou ton mot de passe coach.</p>
+</main>
+<script>
+  document.getElementById('copy').addEventListener('click', async function () {
+    var b = this;
+    try {
+      var txt = await (await fetch('code.txt', { cache: 'no-store' })).text();
+      await navigator.clipboard.writeText(txt);
+      b.textContent = 'CODE COPIÉ ✓'; b.classList.add('done');
+    } catch (e) {
+      b.textContent = 'ÉCHEC : ouvre la page du code et copie-le à la main';
+      window.open('code.txt', '_blank');
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,328 @@
+/**
+ * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
+ * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
+ * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
+ * Version 1 — décembre 2026.
+ */
+
+var VERSION = '1';
+
+var TABS = {
+  Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif'],
+  Seances: ['id','client_id','semaine','ordre','jour','nom','avec_coach'],
+  Exercices: ['id','seance_id','ordre','bloc','format','nom','cible','tempo','repos','consigne','contenu'],
+  Planning: ['client_id','semaine','seance_id','date','verrouille'],
+  Retours_exercices: ['exercice_id','client_id','kg','rpe','fait','resultat','date'],
+  Retours_seances: ['seance_id','client_id','validee','date','ressenti','rpe'],
+  Repas: ['client_id','date','repas','statut'],
+  Habitudes: ['client_id','date','habitude','cochee'],
+  Messages: ['id','client_id','type_cible','cible_id','destinataire','texte','date','lu','reponse','date_reponse'],
+  Consignes_en_attente: ['client_id','exercice','consigne','date','appliquee'],
+  Journee_type: ['client_id','repas','contenu'],
+  Reglages: ['cle','valeur']
+};
+
+/* ---------- Entrées HTTP ---------- */
+
+function doGet(e) {
+  return json_({ ok: true, app: 'Saga Trainings', version: VERSION });
+}
+
+function doPost(e) {
+  try {
+    var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var fn = ACTIONS[req.action];
+    if (!fn) return json_({ ok: false, error: 'action_inconnue' });
+    return json_({ ok: true, data: fn(req) });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------- Accès aux onglets ---------- */
+
+function sheet_(name) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sh) throw new Error('onglet_manquant:' + name);
+  return sh;
+}
+
+function rows_(name) {
+  var sh = sheet_(name);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var head = TABS[name];
+  var vals = sh.getRange(2, 1, last - 1, head.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = vals[i];
+    if (r.join('') === '') continue;
+    var o = { _row: i + 2 };
+    for (var j = 0; j < head.length; j++) o[head[j]] = r[j];
+    out.push(o);
+  }
+  return out;
+}
+
+function clean_(list) {
+  return list.map(function (o) { var c = {}; for (var k in o) if (k !== '_row') c[k] = o[k]; return c; });
+}
+
+function toRow_(name, obj) {
+  return TABS[name].map(function (h) { return obj[h] === undefined || obj[h] === null ? '' : String(obj[h]); });
+}
+
+function append_(name, obj) {
+  var sh = sheet_(name);
+  var row = toRow_(name, obj);
+  var r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+}
+
+/* Met à jour la ligne qui correspond aux clés, ou l'ajoute. */
+function upsert_(name, keys, obj) {
+  var list = rows_(name);
+  for (var i = 0; i < list.length; i++) {
+    var match = keys.every(function (k) { return String(list[i][k]) === String(obj[k]); });
+    if (match) {
+      var merged = {};
+      TABS[name].forEach(function (h) { merged[h] = obj[h] !== undefined ? obj[h] : list[i][h]; });
+      var sh = sheet_(name);
+      sh.getRange(list[i]._row, 1, 1, TABS[name].length).setNumberFormat('@').setValues([toRow_(name, merged)]);
+      return merged;
+    }
+  }
+  append_(name, obj);
+  return obj;
+}
+
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function now_() {
+  return Utilities.formatDate(new Date(), 'Europe/Paris', "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+function uid_() {
+  return Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+}
+
+/* ---------- Clients ---------- */
+
+function clientByToken_(jeton) {
+  if (!jeton || String(jeton).length < 16) throw new Error('lien_invalide');
+  var c = rows_('Clients').filter(function (r) { return r.jeton === jeton && r.actif !== 'non'; })[0];
+  if (!c) throw new Error('lien_invalide');
+  return c;
+}
+
+function clientData_(c, all) {
+  var id = c.id;
+  var seances = all.Seances.filter(function (s) { return s.client_id === id; });
+  var sIds = {}; seances.forEach(function (s) { sIds[s.id] = true; });
+  return {
+    client: {
+      id: c.id, prenom: c.prenom, formule: c.formule, date_debut: c.date_debut,
+      repas_par_jour: c.repas_par_jour, whatsapp: c.whatsapp,
+      habitudes: [1, 2, 3].map(function (n) { return { label: c['habitude_' + n], objectif: c['objectif_' + n] }; })
+    },
+    seances: clean_(seances),
+    exercices: clean_(all.Exercices.filter(function (e) { return sIds[e.seance_id]; })),
+    planning: clean_(all.Planning.filter(function (r) { return r.client_id === id; })),
+    retours_exercices: clean_(all.Retours_exercices.filter(function (r) { return r.client_id === id; })),
+    retours_seances: clean_(all.Retours_seances.filter(function (r) { return r.client_id === id; })),
+    repas: clean_(all.Repas.filter(function (r) { return r.client_id === id; })),
+    habitudes: clean_(all.Habitudes.filter(function (r) { return r.client_id === id; })),
+    messages: clean_(all.Messages.filter(function (r) { return r.client_id === id; })),
+    journee_type: clean_(all.Journee_type.filter(function (r) { return r.client_id === id; }))
+  };
+}
+
+function loadAll_() {
+  var all = {};
+  ['Seances','Exercices','Planning','Retours_exercices','Retours_seances','Repas','Habitudes','Messages','Journee_type'].forEach(function (t) { all[t] = rows_(t); });
+  return all;
+}
+
+function ownsSeance_(clientId, seanceId) {
+  return rows_('Seances').some(function (s) { return s.id === String(seanceId) && s.client_id === clientId; });
+}
+
+function ownsExercice_(clientId, exId) {
+  var ex = rows_('Exercices').filter(function (e) { return e.id === String(exId); })[0];
+  return !!ex && ownsSeance_(clientId, ex.seance_id);
+}
+
+/* ---------- Coach ---------- */
+
+function setting_(cle) {
+  var r = rows_('Reglages').filter(function (x) { return x.cle === cle; })[0];
+  return r ? r.valeur : '';
+}
+
+function setSetting_(cle, valeur) {
+  upsert_('Reglages', ['cle'], { cle: cle, valeur: valeur });
+}
+
+function hash_(salt, password) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + password, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { var v = (b < 0 ? b + 256 : b).toString(16); return v.length === 1 ? '0' + v : v; }).join('');
+}
+
+/* Sessions coach : plusieurs appareils possibles (téléphone, ordinateur), 30 jours chacune. */
+function sessions_() {
+  try { return JSON.parse(setting_('coach_sessions') || '[]'); } catch (e) { return []; }
+}
+
+function checkCoach_(token) {
+  var n = now_();
+  var ok = token && token.length >= 24 && sessions_().some(function (s) { return s.t === token && s.fin > n; });
+  if (!ok) throw new Error('session_coach_expiree');
+}
+
+/* ---------- Actions ---------- */
+
+var ACTIONS = {
+
+  /* Client */
+  'client.load': function (req) {
+    var c = clientByToken_(req.jeton);
+    return clientData_(c, loadAll_());
+  },
+
+  'client.saveExo': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      if (!ownsExercice_(c.id, req.exercice_id)) throw new Error('acces_refuse');
+      return upsert_('Retours_exercices', ['exercice_id', 'client_id'], {
+        exercice_id: req.exercice_id, client_id: c.id, kg: req.kg, rpe: req.rpe,
+        fait: req.fait, resultat: req.resultat, date: now_()
+      });
+    });
+  },
+
+  'client.validateSeance': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      if (!ownsSeance_(c.id, req.seance_id)) throw new Error('acces_refuse');
+      return upsert_('Retours_seances', ['seance_id', 'client_id'], {
+        seance_id: req.seance_id, client_id: c.id, validee: req.validee === false ? 'non' : 'oui',
+        date: req.date || now_().slice(0, 10), ressenti: req.ressenti, rpe: req.rpe
+      });
+    });
+  },
+
+  'client.setRepas': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      return upsert_('Repas', ['client_id', 'date', 'repas'], { client_id: c.id, date: req.date, repas: req.repas, statut: req.statut });
+    });
+  },
+
+  'client.setHabitude': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      return upsert_('Habitudes', ['client_id', 'date', 'habitude'], { client_id: c.id, date: req.date, habitude: req.habitude, cochee: req.cochee ? 'oui' : 'non' });
+    });
+  },
+
+  'client.setHabitudesConfig': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      var patch = { id: c.id };
+      (req.habitudes || []).slice(0, 3).forEach(function (h, i) {
+        patch['habitude_' + (i + 1)] = String(h.label || '').slice(0, 40);
+        patch['objectif_' + (i + 1)] = String(h.objectif || '').slice(0, 40);
+      });
+      return upsert_('Clients', ['id'], patch);
+    });
+  },
+
+  'client.setPlanning': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      (req.items || []).forEach(function (it) {
+        if (!ownsSeance_(c.id, it.seance_id)) throw new Error('acces_refuse');
+        upsert_('Planning', ['client_id', 'semaine', 'seance_id'], {
+          client_id: c.id, semaine: req.semaine, seance_id: it.seance_id, date: it.date, verrouille: req.verrouille ? 'oui' : 'non'
+        });
+      });
+      return true;
+    });
+  },
+
+  'client.sendNote': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      var msg = {
+        id: uid_(), client_id: c.id, type_cible: req.type_cible, cible_id: req.cible_id,
+        destinataire: req.destinataire === 'coach' ? 'coach' : 'moi', texte: String(req.texte || '').slice(0, 1000),
+        date: now_(), lu: req.destinataire === 'coach' ? 'non' : 'oui', reponse: '', date_reponse: ''
+      };
+      append_('Messages', msg);
+      return msg;
+    });
+  },
+
+  /* Coach */
+  'coach.status': function () {
+    return { motDePasseDefini: !!setting_('coach_hash') };
+  },
+
+  'coach.setPassword': function (req) {
+    return withLock_(function () {
+      if (setting_('coach_hash')) throw new Error('mot_de_passe_deja_defini');
+      if (!req.password || String(req.password).length < 8) throw new Error('mot_de_passe_trop_court');
+      var salt = uid_() + uid_();
+      setSetting_('coach_sel', salt);
+      setSetting_('coach_hash', hash_(salt, req.password));
+      return ACTIONS['coach.login']({ password: req.password });
+    });
+  },
+
+  'coach.login': function (req) {
+    var salt = setting_('coach_sel');
+    if (!salt || hash_(salt, String(req.password || '')) !== setting_('coach_hash')) {
+      Utilities.sleep(1200);
+      throw new Error('mot_de_passe_incorrect');
+    }
+    var token = uid_() + uid_() + uid_();
+    var fin = Utilities.formatDate(new Date(Date.now() + 30 * 24 * 3600 * 1000), 'Europe/Paris', "yyyy-MM-dd'T'HH:mm:ss");
+    var n = now_();
+    var list = sessions_().filter(function (s) { return s.fin > n; });
+    list.push({ t: token, fin: fin });
+    setSetting_('coach_sessions', JSON.stringify(list.slice(-6)));
+    return { token: token };
+  },
+
+  'coach.load': function (req) {
+    checkCoach_(req.token);
+    var all = loadAll_();
+    return rows_('Clients').filter(function (c) { return c.actif !== 'non'; }).map(function (c) { return clientData_(c, all); });
+  },
+
+  'coach.reply': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var m = rows_('Messages').filter(function (x) { return x.id === req.message_id; })[0];
+      if (!m) throw new Error('message_introuvable');
+      return upsert_('Messages', ['id'], { id: m.id, lu: 'oui', reponse: req.reponse || m.reponse, date_reponse: req.reponse ? now_() : m.date_reponse });
+    });
+  },
+
+  'coach.setConsigne': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      if (req.exercice_id) return upsert_('Exercices', ['id'], { id: req.exercice_id, consigne: req.consigne });
+      append_('Consignes_en_attente', { client_id: req.client_id, exercice: req.exercice, consigne: req.consigne, date: now_(), appliquee: 'non' });
+      return true;
+    });
+  }
+};
