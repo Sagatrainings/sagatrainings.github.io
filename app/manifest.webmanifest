@@ -1,9 +1,9 @@
 {
  "name": "Saga Trainings",
  "short_name": "Saga",
- "id": "/",
- "start_url": "/?source=app",
- "scope": "/",
+ "id": "/app/",
+ "start_url": "/app/?source=app",
+ "scope": "/app/",
  "display": "standalone",
  "background_color": "#0A192F",
  "theme_color": "#0A192F",

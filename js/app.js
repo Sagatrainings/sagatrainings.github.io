@@ -38,7 +38,7 @@
   function manifest() {
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (ios) return;
-    var l = document.createElement('link'); l.rel = 'manifest'; l.href = '/manifest.webmanifest?v=3';
+    var l = document.createElement('link'); l.rel = 'manifest'; l.href = '/app/manifest.webmanifest?v=4';
     document.head.appendChild(l);
   }
 

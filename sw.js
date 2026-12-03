@@ -1,6 +1,6 @@
 /* Saga Trainings — service worker : garde l'interface en cache, les données passent toujours par le réseau. */
-var CACHE = 'saga-v3';
-var SHELL = ['/', '/index.html', '/css/style.css?v=3', '/js/config.js?v=3', '/js/core.js?v=3', '/js/app.js?v=3', '/img/v2/icon-192.png', '/img/v2/apple-touch-icon.png', '/coach/', '/js/coach.js?v=3'];
+var CACHE = 'saga-v4';
+var SHELL = ['/app/', '/css/style.css?v=4', '/js/config.js?v=4', '/js/core.js?v=4', '/js/app.js?v=4', '/img/v2/icon-192.png', '/img/v2/apple-touch-icon.png', '/coach/', '/js/coach.js?v=4'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
@@ -16,5 +16,5 @@ self.addEventListener('fetch', function (e) {
   // Réseau d'abord (mises à jour immédiates), cache si hors ligne.
   e.respondWith(fetch(e.request).then(function (r) {
     var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); return r;
-  }).catch(function () { return caches.match(e.request, { ignoreSearch: url.pathname === '/' }); }));
+  }).catch(function () { return caches.match(e.request, { ignoreSearch: url.pathname === '/app/' }); }));
 });
