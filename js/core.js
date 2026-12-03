@@ -1,0 +1,204 @@
+/* Saga Trainings — fonctions partagées (client et coach) : API, dates, calculs de progression. */
+(function () {
+  'use strict';
+  var S = window.Saga = {};
+
+  /* ---------- API ---------- */
+  S.api = function (action, payload) {
+    var body = Object.assign({ action: action }, payload || {});
+    if (window.SAGA_MOCK) return window.SAGA_MOCK(body);
+    return fetch(window.SAGA_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+      redirect: 'follow'
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || 'erreur');
+      return res.data;
+    });
+  };
+
+  /* ---------- Échappement ---------- */
+  S.esc = function (v) {
+    return String(v === undefined || v === null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  };
+
+  /* ---------- Dates (locales, sans fuseau) ---------- */
+  S.parse = function (iso) { var p = String(iso).slice(0, 10).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
+  S.iso = function (d) {
+    var m = d.getMonth() + 1, j = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (j < 10 ? '0' : '') + j;
+  };
+  S.addDays = function (d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+  S.today = function () {
+    if (window.SAGA_TODAY) return S.parse(window.SAGA_TODAY);
+    var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  };
+  S.daysBetween = function (a, b) { return Math.round((b - a) / 86400000); };
+  var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  var JOURS_C = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  var MOIS_C = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  S.jour = function (d) { return JOURS[d.getDay()]; };
+  S.jourCourt = function (d) { return JOURS_C[d.getDay()]; };
+  S.dateLongue = function (d) { var j = JOURS[d.getDay()]; return j.charAt(0).toUpperCase() + j.slice(1) + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; };
+  S.dateCourte = function (d) { return d.getDate() + ' ' + MOIS_C[d.getMonth()]; };
+  S.plage = function (a, b) {
+    if (a.getMonth() === b.getMonth()) return a.getDate() + ' – ' + b.getDate() + ' ' + MOIS_C[b.getMonth()];
+    return S.dateCourte(a) + ' – ' + S.dateCourte(b);
+  };
+  S.plageLongue = function (a, b) {
+    if (a.getMonth() === b.getMonth()) return 'du ' + a.getDate() + ' au ' + b.getDate() + ' ' + MOIS[b.getMonth()];
+    return 'du ' + a.getDate() + ' ' + MOIS[a.getMonth()] + ' au ' + b.getDate() + ' ' + MOIS[b.getMonth()];
+  };
+
+  /* ---------- Chapitres ---------- */
+  var SEUILS = [100, 300, 600, 1000, 1600];
+  var NOMS = ['Le premier pas', 'Les fondations', 'Le rythme', 'La régularité', 'La saga parfaite'];
+  S.seuil = function (n) { return n <= 5 ? SEUILS[n - 1] : 1600 + (n - 5) * 800; };
+  S.nomChapitre = function (n) { return n <= 0 ? 'Le départ' : (n <= 5 ? NOMS[n - 1] : 'Discipline'); };
+  S.chapitre = function (xp) { var n = 0; while (xp >= S.seuil(n + 1) - 0.001) n++; return n; };
+
+  /* ---------- Modèle client ---------- */
+  S.REPAS_NOMS = {
+    2: ['Déjeuner', 'Dîner'],
+    3: ['Petit-déjeuner', 'Déjeuner', 'Dîner'],
+    4: ['Petit-déjeuner', 'Déjeuner', 'Collation', 'Dîner'],
+    5: ['Petit-déjeuner', 'Collation du matin', 'Déjeuner', 'Collation', 'Dîner']
+  };
+
+  /* Construit un modèle pratique à partir des données brutes renvoyées par le script. */
+  S.model = function (d) {
+    var m = { raw: d, c: d.client };
+    m.debut = S.parse(d.client.date_debut);
+    m.nRepas = Math.min(5, Math.max(2, parseInt(d.client.repas_par_jour, 10) || 3));
+    m.repasNoms = S.REPAS_NOMS[m.nRepas];
+    m.habitudes = (d.client.habitudes || []).map(function (h, i) { return { n: i + 1, label: h.label || '', objectif: h.objectif || '' }; });
+    m.habActives = m.habitudes.filter(function (h) { return h.label; });
+    m.exos = {}; d.exercices.forEach(function (e) { (m.exos[e.seance_id] = m.exos[e.seance_id] || []).push(e); });
+    Object.keys(m.exos).forEach(function (k) { m.exos[k].sort(function (a, b) { return (+a.ordre || 0) - (+b.ordre || 0); }); });
+    m.seances = d.seances.slice().sort(function (a, b) { return (+a.semaine - +b.semaine) || ((+a.ordre || 0) - (+b.ordre || 0)); });
+    m.retEx = {}; d.retours_exercices.forEach(function (r) { m.retEx[r.exercice_id] = r; });
+    m.retSe = {}; d.retours_seances.forEach(function (r) { m.retSe[r.seance_id] = r; });
+    m.plan = {}; d.planning.forEach(function (p) { m.plan[p.seance_id] = p; });
+    m.repas = {}; d.repas.forEach(function (r) { m.repas[r.date + '#' + r.repas] = r.statut; });
+    m.hab = {}; d.habitudes.forEach(function (h) { m.hab[h.date + '#' + h.habitude] = h.cochee === 'oui'; });
+    m.msgs = d.messages || [];
+    m.journee = d.journee_type || [];
+    return m;
+  };
+
+  S.semaineDe = function (m, date) { return Math.floor(S.daysBetween(m.debut, date) / 7) + 1; };
+  S.lundi = function (m, n) { return S.addDays(m.debut, (n - 1) * 7); };
+  S.seancesSemaine = function (m, n) { return m.seances.filter(function (s) { return +s.semaine === n; }); };
+  S.faite = function (m, s) { var r = m.retSe[s.id]; return !!r && r.validee === 'oui'; };
+  S.datePrevue = function (m, s) { var p = m.plan[s.id]; return p && p.date ? S.parse(p.date) : null; };
+
+  /* Score d'une semaine (0 à 100). jusqua = dernier jour compté (exclu) pour l'alimentation et les habitudes. */
+  S.scoreSemaine = function (m, n, today) {
+    today = today || S.today();
+    var lun = S.lundi(m, n);
+    var fin = S.addDays(lun, 7);
+    var limite = today < fin ? today : fin; // jours passés seulement
+    var jours = Math.max(0, Math.min(7, S.daysBetween(lun, limite)));
+    var ss = S.seancesSemaine(m, n);
+    var faites = ss.filter(function (s) { return S.faite(m, s); }).length;
+    var ent = ss.length ? faites / ss.length : 0;
+    // Alimentation
+    var total = 7 * m.nRepas, autorises = Math.round(total * 0.2), ecarts = 0, ok = 0;
+    for (var j = 0; j < jours; j++) {
+      var iso = S.iso(S.addDays(lun, j));
+      for (var r = 1; r <= m.nRepas; r++) { if (m.repas[iso + '#' + r] === 'ok') ok++; else ecarts++; }
+    }
+    var ecartsJour = 0, isoT = S.iso(today);
+    if (today >= lun && today < fin) for (var r2 = 1; r2 <= m.nRepas; r2++) if (m.repas[isoT + '#' + r2] === 'ecart') ecartsJour++;
+    var alim = ecarts <= autorises ? 1 : Math.max(0, 1 - (ecarts - autorises) / Math.max(1, total - autorises));
+    // Habitudes
+    var coches = 0, possibles = jours * m.habActives.length;
+    for (var j2 = 0; j2 < jours; j2++) {
+      var iso2 = S.iso(S.addDays(lun, j2));
+      m.habActives.forEach(function (h) { if (m.hab[iso2 + '#' + h.n]) coches++; });
+    }
+    var hab = possibles ? coches / possibles : 0;
+    var finie = today >= fin;
+    var xp = ent * 60 + (jours ? alim * 25 * (jours / 7) : 0) + hab * 15 * (jours / 7);
+    if (!ss.length && finie && !jours) xp = 0;
+    return {
+      n: n, lundi: lun, seances: ss.length, faites: faites, entrainement: ent,
+      ecarts: ecarts + ecartsJour, autorises: autorises, restants: autorises - ecarts - ecartsJour, okRepas: ok,
+      totalRepas: total, alim: alim, habitudes: hab, coches: coches, possibles: possibles,
+      xp: Math.round(xp * 10) / 10, finie: finie, joursComptes: jours
+    };
+  };
+
+  S.semaineCourante = function (m, today) { return Math.max(1, S.semaineDe(m, today || S.today())); };
+
+  /* Progression complète : XP cumulée, chapitre, dates de déblocage. */
+  S.progression = function (m, today) {
+    today = today || S.today();
+    var cur = S.semaineDe(m, today);
+    var xp = 0, chap = 0, debloques = [], semaines = [];
+    for (var n = 1; n <= Math.max(cur, 0); n++) {
+      var sc = S.scoreSemaine(m, n, today);
+      semaines.push(sc);
+      xp += sc.xp;
+      while (xp >= S.seuil(chap + 1) - 0.001) {
+        chap++;
+        var quand = sc.finie ? S.addDays(sc.lundi, 6) : today;
+        debloques.push({ n: chap, nom: S.nomChapitre(chap), date: quand });
+      }
+    }
+    var faites = m.seances.filter(function (s) { return S.faite(m, s); }).length;
+    return {
+      xp: Math.round(xp), chapitre: chap, nom: S.nomChapitre(chap), suivant: chap + 1,
+      seuilBas: chap ? S.seuil(chap) : 0, seuilHaut: S.seuil(chap + 1), debloques: debloques,
+      semaines: semaines, semaine: cur, saga: Math.ceil(Math.max(cur, 1) / 16),
+      semaineSaga: ((Math.max(cur, 1) - 1) % 16) + 1, seancesFaites: faites
+    };
+  };
+
+  S.statutSemaine = function (sc, cur) {
+    if (sc.n > cur) return 'todo';
+    if (sc.n === cur) return 'now';
+    if (sc.xp >= 99.5) return 'full';
+    if (sc.xp > 0) return 'part';
+    return 'miss';
+  };
+
+  /* Séances en retard : prévues avant aujourd'hui, non faites, rattrapables jusqu'au dimanche suivant. */
+  S.enRetard = function (m, today) {
+    today = today || S.today();
+    return m.seances.filter(function (s) {
+      if (S.faite(m, s)) return false;
+      var d = S.datePrevue(m, s);
+      var finSemaine = S.addDays(S.lundi(m, +s.semaine), 7);
+      var ref = d || finSemaine;
+      return ref < today;
+    });
+  };
+
+  /* Prochain exercice identique (même nom) pas encore fait, après une séance donnée. */
+  S.prochainSimilaire = function (m, ex) {
+    var seance = m.seances.filter(function (s) { return s.id === ex.seance_id; })[0];
+    if (!seance) return null;
+    var nom = String(ex.nom).trim().toLowerCase();
+    var apres = m.seances.filter(function (s) {
+      return (+s.semaine > +seance.semaine || (+s.semaine === +seance.semaine && (+s.ordre || 0) > (+seance.ordre || 0))) && !S.faite(m, s);
+    });
+    for (var i = 0; i < apres.length; i++) {
+      var list = m.exos[apres[i].id] || [];
+      for (var j = 0; j < list.length; j++) if (String(list[j].nom).trim().toLowerCase() === nom) return { seance: apres[i], ex: list[j] };
+    }
+    return null;
+  };
+
+  /* Lignes de contenu « A | B | C » (cardio, course). */
+  S.lignes = function (txt) {
+    return String(txt || '').split(/\n/).map(function (l) { return l.trim(); }).filter(Boolean)
+      .map(function (l) { return l.split('|').map(function (x) { return x.trim(); }); });
+  };
+
+  S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
+})();
