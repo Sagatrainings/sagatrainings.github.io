@@ -3,7 +3,7 @@
   'use strict';
   var S = window.Saga, E = S.esc;
   var root = document.getElementById('app');
-  var st = { token: null, clients: [], view: 'liste', cid: null, wk: null, day: null, ex: null, adj: null };
+  var st = { token: null, clients: [], view: 'liste', tab: 'clients', cid: null, wk: null, day: null, ex: null, adj: null };
   try { st.token = localStorage.getItem('saga_coach'); } catch (e) {}
 
   var I = {
@@ -76,9 +76,93 @@
     return null;
   }
 
+
+  /* ---------- Sagas et bilans ---------- */
+  var MOISC = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
+  function sagaInfo(m, t) {
+    var avant = S.daysBetween(m.debut, t) < 0, w = S.semaineDe(m, t);
+    var n = avant ? 1 : Math.ceil(w / 16);
+    var start = S.addDays(m.debut, (n - 1) * 112), end = S.addDays(start, 111);
+    return { n: n, avant: avant, sem: avant ? 0 : ((w - 1) % 16) + 1, start: start, end: end, bilans: [
+      { k: 'Bilan de départ', note: n > 1 ? 'Le bilan final de la saga ' + (n - 1) : 'Lundi de la semaine 1', when: n > 1 ? S.addDays(start, -7) : start },
+      { k: 'Bilan mi-parcours', note: 'Lundi de la semaine 9', when: S.addDays(start, 56) },
+      { k: 'Bilan final', note: 'Lundi de la semaine 16', when: S.addDays(start, 105) }
+    ] };
+  }
+  function dans(n) { if (n === 0) return 'Aujourd\'hui'; if (n === 1) return 'Demain'; if (n < 14) return 'Dans ' + n + ' jours'; return 'Dans ' + Math.round(n / 7) + ' semaines'; }
+  function losange(left, passe, prochain) {
+    return '<span style="position:absolute;top:19px;width:12px;height:12px;margin-left:-6px;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;left:' + left + '%;' +
+      (passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'background:var(--card);border:2px solid var(--red)') + '"></span>';
+  }
+  function moisLabels(a, b, pos) {
+    var out = '', x = new Date(a.getFullYear(), a.getMonth() + 1, 1);
+    while (x < b) { out += '<span style="position:absolute;top:0;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:.5px;left:' + pos(x) + '%">' + MOISC[x.getMonth()] + '</span>'; x = new Date(x.getFullYear(), x.getMonth() + 1, 1); }
+    return out;
+  }
+  function blocSaga(m, t) {
+    var g = sagaInfo(m, t), span = S.daysBetween(g.start, g.end);
+    function pos(x) { return Math.max(0, Math.min(100, S.daysBetween(g.start, x) / span * 100)); }
+    var next = -1; g.bilans.forEach(function (b, i) { if (next < 0 && b.when >= t) next = i; });
+    var mid = S.addDays(g.start, (g.sem - 1) * 7 + 3);
+    var tick = g.avant ? '' : '<span style="position:absolute;top:0;font-size:10px;font-weight:700;margin-left:-9px;left:' + pos(mid) + '%">S' + g.sem + '</span>' +
+      '<span style="position:absolute;top:13px;height:24px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;left:' + pos(mid) + '%"></span>';
+    var reste = g.avant ? 16 : 16 - g.sem;
+    var rows = g.bilans.map(function (b, i) {
+      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next;
+      return '<div class="row" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:12px;border:2px solid ' + (prochain ? 'var(--red)' : 'transparent') + '">' +
+        '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
+        '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
+        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (passe ? 'background:var(--line);color:var(--soft)' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (passe ? 'Passé' : dans(n)) + '</span></div>';
+    }).join('');
+    return '<div class="card" style="gap:14px">' +
+      '<div class="between" style="align-items:flex-start;gap:10px"><div class="col" style="gap:3px"><span class="over">Saga ' + g.n + '</span><span style="font-size:14px;font-weight:600">Du ' + S.jourCourt(g.start).toLowerCase() + '. ' + S.dateCourte(g.start) + ' au ' + S.jourCourt(g.end).toLowerCase() + '. ' + S.dateCourte(g.end) + '</span></div>' +
+      '<div class="col" style="align-items:flex-end;gap:1px;flex-shrink:0"><span class="h1" style="font-size:26px;line-height:1">' + reste + '</span><span style="font-size:11px;color:var(--soft);white-space:nowrap">semaine' + (reste > 1 ? 's' : '') + ' restante' + (reste > 1 ? 's' : '') + '</span></div></div>' +
+      '<div class="col" style="gap:4px"><div style="position:relative;height:14px">' + moisLabels(g.start, g.end, pos) + '</div>' +
+      '<div style="position:relative;height:40px;margin:0 6px">' + tick +
+      '<span style="position:absolute;top:19px;left:0;right:0;height:12px;border-radius:6px;background:var(--edge)"></span>' +
+      '<span style="position:absolute;top:19px;left:0;height:12px;border-radius:6px;background:var(--red);opacity:.55;width:' + pos(t) + '%"></span>' +
+      g.bilans.map(function (b, i) { return losange(pos(b.when), b.when < t, i === next); }).join('') + '</div>' +
+      '<div class="between" style="font-size:10px;color:var(--grey)"><span>S1</span><span>S16</span></div></div>' +
+      '<div class="col" style="gap:8px">' + rows + '</div></div>';
+  }
+  function vCalendrier() {
+    var t = S.today(), w0 = S.addDays(t, -42 - ((t.getDay() + 6) % 7)), w1 = S.addDays(w0, 168), span = 168, all = [];
+    function pos(x) { return Math.max(0, Math.min(100, S.daysBetween(w0, x) / span * 100)); }
+    var lanes = st.clients.slice().sort(function (a, b) { return a.c.prenom.localeCompare(b.c.prenom); }).map(function (m) {
+      var g = sagaInfo(m, t);
+      var marks = g.bilans.map(function (b) {
+        if (b.when >= t) all.push({ m: m, k: b.k, when: b.when });
+        return (b.when < w0 || b.when > w1) ? '' : losange(pos(b.when), b.when < t, false);
+      }).join('');
+      var a = pos(g.start), z = pos(g.end), f = Math.max(a, pos(t));
+      return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="row" style="gap:8px;min-height:40px">' +
+        '<span class="col" style="width:62px;flex-shrink:0;gap:1px"><span style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + E(m.c.prenom) + '</span><span style="font-size:10px;color:var(--grey)">Saga ' + g.n + '</span></span>' +
+        '<span style="position:relative;flex:1;height:40px;display:block">' +
+        '<span style="position:absolute;top:4px;bottom:4px;width:2px;background:#fff;opacity:.7;left:' + pos(t) + '%"></span>' +
+        '<span style="position:absolute;top:19px;height:12px;border-radius:6px;background:var(--edge);left:' + a + '%;width:' + (z - a) + '%"></span>' +
+        '<span style="position:absolute;top:19px;height:12px;border-radius:6px;background:var(--red);opacity:.55;left:' + a + '%;width:' + (f - a) + '%"></span>' + marks + '</span></a>';
+    }).join('');
+    all.sort(function (x, y) { return x.when - y.when; });
+    var up = all.slice(0, 6).map(function (b) {
+      var n = S.daysBetween(t, b.when);
+      return '<a href="#" data-act="open" data-id="' + E(b.m.c.id) + '" class="card" style="flex-direction:row;align-items:center;padding:10px 12px;gap:12px;min-height:48px;border:2px solid ' + (n <= 14 ? 'var(--red)' : 'transparent') + '">' +
+        '<span class="col" style="width:44px;align-items:center;flex-shrink:0"><span class="h1" style="font-size:20px;line-height:1">' + b.when.getDate() + '</span><span style="font-size:10px;color:var(--soft);text-transform:uppercase;letter-spacing:1px">' + MOISC[b.when.getMonth()] + '</span></span>' +
+        '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:14px;font-weight:700">' + E(b.m.c.prenom) + '</span><span style="font-size:12px;color:var(--soft)">' + b.k + '</span></span>' +
+        '<span style="font-size:11px;color:var(--soft);white-space:nowrap">' + dans(n) + '</span></a>';
+    }).join('') || '<div class="empty">Aucun bilan à venir.</div>';
+    return '<span class="h3" style="font-size:17px">PROCHAINS BILANS</span><div class="col" style="gap:6px">' + up + '</div>' +
+      '<span class="h3" style="font-size:17px;margin-top:4px">LES SAGAS EN COURS</span>' +
+      '<div class="card" style="gap:6px;padding:12px">' +
+      '<div class="row" style="gap:8px"><span style="width:62px;flex-shrink:0"></span><span style="position:relative;flex:1;height:14px;display:block">' + moisLabels(w0, w1, pos) + '</span></div>' + lanes +
+      '<div class="row" style="gap:12px;font-size:11px;color:var(--soft);flex-wrap:wrap;padding-left:70px">' +
+      '<span class="row" style="gap:5px"><span style="width:9px;height:9px;transform:rotate(45deg);background:#fff"></span>Bilan passé</span>' +
+      '<span class="row" style="gap:5px"><span style="width:9px;height:9px;transform:rotate(45deg);border:2px solid var(--red);box-sizing:border-box"></span>Bilan à venir</span>' +
+      '<span class="row" style="gap:5px"><span style="width:2px;height:12px;background:#fff"></span>Aujourd\'hui</span></div></div>';
+  }
+
   /* ---------- Rendu ---------- */
   function render() {
-    var key = st.view + '|' + (st.cid || ''), sk = st.adj ? st.adj.msgId : '';
+    var key = st.view + '|' + st.tab + '|' + (st.cid || ''), sk = st.adj ? st.adj.msgId : '';
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
@@ -104,7 +188,9 @@
     }).join('');
     return '<main class="screen" style="padding-bottom:40px"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Espace coach · ' + S.dateLongue(t) + '</span><span class="h1" style="font-size:28px">Tes clients</span></div>' +
       '<button class="x" data-act="refresh" aria-label="Actualiser">' + ic('reload', 18, '#fff') + '</button></div>' +
-      (rows.length ? '<span class="muted" style="font-size:12px">' + (flagged ? flagged + ' à regarder en premier' : 'Tout le monde est dans les clous') + '</span>' + cards : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>') + '</main>';
+      (rows.length ? '<div class="seg"><button data-act="tab" data-v="clients" class="' + (st.tab === 'clients' ? 'on' : '') + '">Clients</button><button data-act="tab" data-v="calendrier" class="' + (st.tab === 'calendrier' ? 'on' : '') + '">Calendrier</button></div>' +
+        (st.tab === 'calendrier' ? vCalendrier() : '<span class="muted" style="font-size:12px">' + (flagged ? flagged + ' à regarder en premier' : 'Tout le monde est dans les clous') + '</span>' + cards)
+        : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>') + '</main>';
   }
 
   function vFiche() {
@@ -130,7 +216,7 @@
       return '<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:8px"><span class="over" style="font-size:10px">' + E(nom) + ' · ' + S.dateCourte(S.parse(p[0])) + '</span><span style="font-size:13px">' + E(x.texte) + '</span>' + actions(m, x, null) + '</div>';
     }).join('') + '</div>' : '';
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="back" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Tes clients</a>' +
-      '<div class="col"><span class="h1" style="font-size:28px">' + E(m.c.prenom) + '</span><span class="muted" style="font-size:13px">Saga ' + Math.ceil(Math.max(cur, 1) / 16) + ' · semaine ' + (((Math.max(cur, 1) - 1) % 16) + 1) + '</span></div>' +
+      '<div class="col"><span class="h1" style="font-size:28px">' + E(m.c.prenom) + '</span><span class="muted" style="font-size:13px">' + (S.daysBetween(m.debut, t) < 0 ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' + blocSaga(m, t) + '<span class="h3" style="font-size:17px;margin-top:4px">PROGRAMME</span>' +
       '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none">' + chips + '</div>' + sum + repas + days + '</main>';
   }
 
@@ -214,6 +300,7 @@
       case 'refresh': load(); break;
       case 'open': st.cid = id; st.view = 'fiche'; st.wk = null; st.day = null; st.ex = null; window.scrollTo(0, 0); render(); break;
       case 'back': st.view = 'liste'; render(); break;
+      case 'tab': st.tab = el.getAttribute('data-v'); render(); break;
       case 'wk': st.wk = +el.getAttribute('data-v'); st.day = null; st.ex = null; render(); break;
       case 'day': st.day = st.day === id ? null : id; st.ex = null; st.anim = id; render(); st.anim = null; break;
       case 'ex': st.ex = st.ex === id ? null : id; st.anim = id; render(); st.anim = null; break;
