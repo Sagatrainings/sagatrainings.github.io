@@ -202,6 +202,23 @@
 
   S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
 
+  /* Noms courts des repas pour les petites cases (accueil, grille de suivi). */
+  S.repasCourts = function (m) {
+    var court = { 'Petit-déjeuner': 'Petit-déj', 'Collation du matin': 'Collation', 'Déjeuner': 'Déjeuner', 'Collation': m.nRepas === 5 ? 'Goûter' : 'Collation', 'Dîner': 'Dîner' };
+    return m.repasNoms.map(function (n) { return court[n] || n; });
+  };
+
+  /* Série : semaines terminées d'affilée à 80 % ou plus (la semaine en cours ne compte pas encore). */
+  S.serie = function (m, p) {
+    var cours = 0, record = 0, run = 0;
+    p.semaines.forEach(function (sc) {
+      if (!sc.finie) return;
+      run = sc.xp >= 80 ? run + 1 : 0; if (run > record) record = run;
+    });
+    cours = run;
+    return { cours: cours, record: record };
+  };
+
   /* Retour arrière (glisser depuis le bord, bouton retour Android) : chaque écran ou volet ouvert
      ajoute une entrée à l'historique du navigateur ; revenir en arrière réaffiche l'écran précédent
      au lieu de quitter l'appli. o.key() décrit l'écran, o.snap() le mémorise, o.restore(s) le réaffiche. */

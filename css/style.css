@@ -92,3 +92,38 @@ textarea.field{height:auto;text-align:left;padding:12px;resize:none;line-height:
 /* Pas d'animation d'entrée quand l'écran est simplement mis à jour (évite le flash au toucher) */
 #app.static .screen,#app.static .bar>i{animation:none}
 #app.sheetstatic .overlay,#app.sheetstatic .sheet{animation:none}
+
+/* Nouveaux écrans (décembre 2026) */
+.avatar{border-radius:50%;background:var(--line);border:3px solid var(--red);display:flex;align-items:center;justify-content:center;font-family:Oswald,sans-serif;font-weight:700;color:#fff;flex-shrink:0}
+.bubblerow{display:flex;align-items:flex-end;gap:10px}
+.bubble{position:relative;flex:1;background:#fff;color:var(--bg);border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:13px;line-height:1.45;font-weight:500;display:flex;flex-direction:column;gap:3px}
+.bubble.closable{padding-right:40px}
+.bubble .bx{position:absolute;top:2px;right:2px;width:36px;height:36px;border:none;background:none;display:flex;align-items:center;justify-content:center}
+.dayitem{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;min-height:44px;border-bottom:1px solid var(--line)}
+.dayitem.first{background:var(--red);padding:14px 16px;border-bottom:none}
+.mtile,.htile{height:52px;border-radius:12px;border:2px solid var(--edge);background:transparent;color:var(--soft);font-size:12px;font-weight:600;padding:0 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0}
+.mtile span,.htile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtile.ok{background:#3DBE7A;border-color:#3DBE7A;color:#fff;animation:pop .3s ease}
+.mtile.ko{background:#5A6070;border-color:#5A6070;color:#fff}
+.htile{height:44px;flex-direction:row}
+.htile.on{background:#3F8FE0;border-color:#3F8FE0;color:#fff}
+.grid8{display:grid;grid-template-columns:62px repeat(7,minmax(0,1fr));gap:5px;align-items:center}
+.gday{display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--grey);font-weight:700;padding:3px 0;border-radius:8px}
+.gday b{font-size:13px;color:#fff}
+.gday.today{background:var(--line);outline:2px solid var(--blue)}
+.glabel{font-size:11px;font-weight:600;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcell{height:32px;border-radius:8px;border:2px solid var(--edge);background:transparent;padding:0;display:flex;align-items:center;justify-content:center}
+.gcell.ok{background:#3DBE7A;border-color:#3DBE7A}
+.gcell.ko{background:#5A6070;border-color:#5A6070}
+.gcell.hon{background:#3F8FE0;border-color:#3F8FE0}
+.gcell.fut{border-style:dashed;border-color:var(--line)}
+.gsep{grid-column:1/-1;height:1px;background:var(--line);margin:4px 0}
+.okdot{width:20px;height:20px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pie{border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
+.pie::after{content:"";position:absolute;inset:22%;border-radius:50%;background:var(--card)}
+.pie span{position:relative;z-index:1;font-weight:700}
+.sbar{height:10px;border-radius:5px;background:var(--line)}
+.sbar.on{background:var(--red)}
+.sbar.pop{animation:pop .5s ease .3s both}
+.wave{position:absolute;right:-12px;top:-4px;width:40px;height:40px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;animation:salue 1.2s ease .3s 2;transform-origin:50% 90%}
+@keyframes salue{0%,100%{transform:rotate(0)}25%{transform:rotate(-18deg)}75%{transform:rotate(18deg)}}

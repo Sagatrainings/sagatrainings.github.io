@@ -116,14 +116,16 @@
     else if (v === 'passee') h = vPassee();
     else if (v === 'workout') h = vWorkout();
     else if (v === 'planning') h = vPlanning();
+    else if (v === 'bravo') h = vBravo();
     else h = vAccueil();
-    var full = v === 'workout' || v === 'planning';
+    var full = v === 'workout' || v === 'planning' || v === 'bravo';
     var key = v + '|' + (st.histWeek || ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
     root.innerHTML = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
     st.anim = null;
+    if (v === 'bravo') setTimeout(function () { var b = document.getElementById('bbar'); if (b && st.bravo) b.style.width = st.bravo.apres.toFixed(1) + '%'; }, 60);
     histo();
   }
 
@@ -139,7 +141,7 @@
   });
 
   function nav() {
-    var tabs = [['accueil', 'home', 'Accueil'], ['semaine', 'cal', 'Semaine'], ['nutrition', 'leaf', 'Nutrition'], ['historique', 'book', 'Historique']];
+    var tabs = [['accueil', 'home', 'Accueil'], ['semaine', 'cal', 'Semaine'], ['nutrition', 'leaf', 'Suivi'], ['historique', 'book', 'Historique']];
     var cur = st.view === 'passee' ? 'historique' : st.view;
     return '<nav class="nav"><div class="in">' + tabs.map(function (t) {
       return '<a href="#" data-act="go" data-v="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + ic(t[1], 24) + t[2] + '</a>';
@@ -150,44 +152,64 @@
     return '<a href="#" data-act="' + act + '" data-v="' + (v || '') + '" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(label) + '</a>';
   }
 
-  /* Accueil */
-  function vAccueil() {
-    var m = st.m, t = S.today(), p = S.progression(m, t), cur = p.semaine;
-    var avant = S.daysBetween(m.debut, t) < 0;
-    var sc = S.scoreSemaine(m, Math.max(cur, 1), t);
+  /* Accueil : la journée (séance, repas, habitudes), puis le chapitre */
+  function avatar(size) {
+    size = size || 40;
+    return '<span class="avatar" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px" aria-hidden="true">G</span>';
+  }
+  function bulle(contenu, act) {
+    return '<div class="bubblerow">' + avatar(40) + '<div class="bubble' + (act ? ' closable' : '') + '">' + contenu +
+      (act ? '<button class="bx" data-act="' + act + '" aria-label="Fermer">' + ic('x', 14, '#0A192F', 2.5) + '</button>' : '') + '</div></div>';
+  }
+  function itemJour(i, lab, titre, act, v) {
+    var attrs = 'href="#" data-act="' + act + '" data-v="' + E(v || '') + '"';
+    if (i === 0) return '<a ' + attrs + ' class="dayitem first"><span class="col" style="gap:2px"><span class="over" style="color:#fff">' + E(lab) + '</span><span class="oswald" style="font-size:22px">' + E(titre) + '</span></span>' + ic('chev', 26, '#fff', 2.2) + '</a>';
+    return '<a ' + attrs + ' class="dayitem"><span class="col" style="gap:2px"><span class="over">' + E(lab) + '</span><span class="oswald" style="font-size:19px">' + E(titre) + '</span></span>' + ic('chev', 22, 'var(--soft)', 2.2) + '</a>';
+  }
+  function chapitreInfo(m, t) {
+    var p = S.progression(m, t);
     var pct = Math.min(100, Math.max(0, (p.xp - p.seuilBas) / (p.seuilHaut - p.seuilBas) * 100));
-    var depuis = Math.max(0, Math.floor(S.daysBetween(m.debut, t) / 7));
-    var sagaStart = (p.saga - 1) * 16 + 1;
-    var cells = '';
-    for (var n = sagaStart; n < sagaStart + 16; n++) {
-      var stt = n > cur ? 'todo' : S.statutSemaine(p.semaines[n - 1] || { n: n, xp: 0 }, cur);
-      cells += '<div class="' + stt + '">' + (n - sagaStart + 1) + '</div>';
-    }
-    var plan = planningAFaire();
-    var auj = S.seancesSemaine(m, Math.max(cur, 1)).filter(function (s) { var d = S.datePrevue(m, s); return d && S.iso(d) === S.iso(t); });
+    return { p: p, pct: pct };
+  }
+  function vAccueil() {
+    var m = st.m, t = S.today(), iso = S.iso(t), ci = chapitreInfo(m, t), p = ci.p, cur = p.semaine;
+    var avant = S.daysBetween(m.debut, t) < 0;
+    var items = [], plan = planningAFaire();
+    if (plan) items.push([avant ? 'Ta première semaine' : plan === cur ? 'Ta semaine' : 'Ta semaine prochaine', 'PLACE TES SÉANCES', 'plan', plan]);
+    S.seancesSemaine(m, Math.max(cur, 1)).forEach(function (s) {
+      var d = S.datePrevue(m, s);
+      if (d && S.iso(d) === iso && !S.faite(m, s)) items.push([(items.length ? 'Ensuite' : 'Aujourd\'hui') + ' · ' + (s.avec_coach === 'oui' ? 'avec le coach' : 'en autonomie'), String(s.nom).toUpperCase(), 'seance', s.id]);
+    });
     var retard = S.enRetard(m, t).filter(function (s) { return +s.semaine >= cur - 1; });
-    var cta = '';
-    if (plan) cta = '<a href="#" data-act="plan" data-v="' + plan + '" class="card" style="background:var(--red);flex-direction:row;justify-content:space-between;align-items:center"><div class="col"><span class="over" style="color:#fff">Ta semaine prochaine</span><span class="h2" style="font-size:21px">PLACE TES SÉANCES</span></div>' + ic('chev', 26, '#fff', 2.2) + '</a>';
-    else if (auj.length) cta = '<a href="#" data-act="go" data-v="semaine" class="card" style="background:var(--red);flex-direction:row;justify-content:space-between;align-items:center"><div class="col"><span class="over" style="color:#fff">Aujourd\'hui</span><span class="h2" style="font-size:21px">' + E(auj.map(function (s) { return s.nom; }).join(' + ')) + '</span></div>' + ic('chev', 26, '#fff', 2.2) + '</a>';
-    else if (retard.length) cta = '<a href="#" data-act="go" data-v="semaine" class="card" style="background:var(--card);border:2px solid var(--red);flex-direction:row;justify-content:space-between;align-items:center"><div class="col"><span class="over">À rattraper</span><span class="h2">' + E(retard.map(function (s) { return s.nom; }).join(' + ')) + '</span></div>' + ic('chev', 24) + '</a>';
-
+    if (retard.length === 1) items.push(['À rattraper', String(retard[0].nom).toUpperCase(), 'seance', retard[0].id]);
+    else if (retard.length > 1) items.push(['À rattraper', retard.length + ' SÉANCES', 'go', 'semaine']);
+    var jour = items.length ? items.map(function (x, i) { return itemJour(i, x[0], x[1], x[2], x[3]); }).join('')
+      : '<div class="dayitem"><span class="col" style="gap:2px"><span class="over">Aujourd\'hui</span><span class="oswald soft" style="font-size:22px">' + (S.seancesSemaine(m, Math.max(cur, 1)).some(function (s) { var d = S.datePrevue(m, s); return d && S.iso(d) === iso; }) ? 'SÉANCE FAITE' : 'REPOS') + '</span></span></div>';
+    var courts = S.repasCourts(m);
+    var repas = m.repasNoms.map(function (nom, i) {
+      var k = iso + '#' + (i + 1), v = m.repas[k] || '';
+      return '<button data-act="cycle" data-id="' + k + '" style="' + (m.nRepas >= 5 ? 'font-size:11px' : '') + '" class="mtile ' + (v === 'ok' ? 'ok' : v === 'ecart' ? 'ko' : '') + '" aria-label="' + E(nom) + '">' + (v === 'ok' ? ic('check', 18, '#fff', 3) : '') + '<span>' + E(courts[i]) + '</span></button>';
+    }).join('');
+    var habs = m.habActives.map(function (h) {
+      var on = !!m.hab[iso + '#' + h.n];
+      return '<button data-act="hab" data-n="' + h.n + '" class="htile' + (on ? ' on' : '') + '" aria-pressed="' + on + '">' + (on ? ic('check', 16, '#fff', 3) : '') + '<span>' + E(h.label) + '</span></button>';
+    }).join('');
+    var serie = S.serie(m, p);
     return '<main class="screen">' +
-      '<div class="between"><div class="col"><span class="muted" style="font-size:13px">Salut</span><span class="h1">' + E(m.c.prenom) + '</span></div>' +
-      '<div class="col" style="align-items:flex-end"><span class="over">' + (avant ? 'Début le' : 'En route depuis') + '</span><span class="h2" style="font-size:20px">' + (avant ? S.dateCourte(m.debut) : depuis + (depuis > 1 ? ' SEMAINES' : ' SEMAINE')) + '</span></div></div>' +
-      '<div class="card" style="padding:20px;gap:12px;border-radius:20px"><span class="over">Saga ' + p.saga + ' · semaine ' + p.semaineSaga + ' sur 16</span>' +
-      '<div class="row" style="gap:14px"><span class="oswald" style="font-size:60px;line-height:1;font-weight:700;color:var(--red)">' + p.chapitre + '</span>' +
+      '<div class="between" style="align-items:flex-end"><div class="col"><span class="muted" style="font-size:13px">Salut</span><span class="h1">' + E(m.c.prenom) + '</span></div>' +
+      '<span class="over" style="text-align:right">' + (avant ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + p.saga + ' · semaine ' + p.semaineSaga + ' sur 16') + '</span></div>' +
+      (st.bulleAccueil && !st.bulleFermee ? bulle(E(st.bulleAccueil), 'closebulle') : '') +
+      '<div class="card" style="padding:0;gap:0;overflow:hidden;border-radius:20px">' + jour +
+      '<div class="col" style="gap:14px;padding:14px">' +
+      '<div style="display:grid;grid-template-columns:repeat(' + m.nRepas + ',minmax(0,1fr));gap:6px">' + repas + '</div>' +
+      (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',minmax(0,1fr));gap:6px">' + habs + '</div>' : '') +
+      '</div></div>' +
+      '<div class="card" style="border-radius:20px;gap:10px"><div class="row" style="gap:14px"><span class="oswald" style="font-size:56px;line-height:1;font-weight:700">' + p.chapitre + '</span>' +
       '<div class="col"><span class="over">Chapitre</span><span class="h2" style="font-size:22px">' + E(p.chapitre ? p.nom : 'Ton histoire commence') + '</span></div></div>' +
-      '<div class="bar" style="height:10px"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
-      '<div class="between muted" style="font-size:12px"><span>' + p.xp + ' / ' + p.seuilHaut + ' XP</span><span>Prochain : Ch. ' + p.suivant + ' · ' + E(S.nomChapitre(p.suivant)) + '</span></div></div>' +
-      '<div class="card" style="border-radius:20px"><span class="h3">Cette semaine</span>' +
-      barre('Entraînement', sc.faites + ' / ' + sc.seances + ' séance' + (sc.seances > 1 ? 's' : ''), sc.entrainement) +
-      barre('Alimentation', sc.restants >= 0 ? sc.restants + ' écart' + (sc.restants > 1 ? 's' : '') + ' restant' + (sc.restants > 1 ? 's' : '') : 'Limite dépassée', sc.joursComptes ? sc.alim : 1) +
-      barre('Habitudes', sc.possibles ? sc.coches + ' / ' + sc.possibles + ' cochées' : 'À partir de demain', sc.possibles ? sc.habitudes : 0) +
-      '</div>' +
-      '<div class="col" style="gap:8px"><div class="between"><span class="h3">Ta saga</span><span class="muted" style="font-size:11px">1 case = 1 semaine</span></div>' +
-      '<div class="saga16">' + cells + '</div>' +
-      '<div class="legend"><span><i class="full"></i>Parfaite</span><span><i class="part" style="box-sizing:border-box"></i>En partie</span><span><i class="miss"></i>Manquée</span><span><i style="background:var(--blue)"></i>À venir</span></div></div>' +
-      cta + '</main>';
+      '<div class="bar" style="height:10px"><i style="width:' + ci.pct.toFixed(1) + '%"></i></div>' +
+      '<span class="muted" style="font-size:12px">Prochain : Ch. ' + p.suivant + ' · ' + E(S.nomChapitre(p.suivant)) + '</span>' +
+      (serie.cours || serie.record ? '<div style="border-top:1px solid var(--line);padding-top:10px;font-size:12px"><b>' + serie.cours + ' semaine' + (serie.cours > 1 ? 's' : '') + ' d\'affilée</b><span class="muted"> · record ' + serie.record + '</span></div>' : '') +
+      '</div></main>';
   }
   function barre(label, detail, frac) {
     return '<div class="col" style="gap:5px"><div class="between" style="font-size:12px"><span style="font-weight:600">' + label + '</span><span class="soft">' + E(detail) + '</span></div><div class="bar" style="height:6px"><i style="width:' + Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%"></i></div></div>';
@@ -223,10 +245,10 @@
     var isOpen = st.open[s.id] !== undefined ? st.open[s.id] : (!done && estAujourdhui(s));
     var exos = m.exos[s.id] || [];
     var status = done ? 'Faite' : rattrapage ? 'À rattraper' : d ? (estAujourdhui(s) ? 'Aujourd\'hui' : S.jour(d).replace(/^./, function (c) { return c.toUpperCase(); })) : 'À placer';
-    var sub = s.avec_coach === 'oui' ? 'Avec le coach' : '';
+    var sub = s.avec_coach === 'oui' ? 'Avec le coach' : 'En autonomie';
     var head = '<button class="row" data-act="toggle" data-id="' + E(s.id) + '" style="background:none;border:none;padding:0;color:#fff;justify-content:space-between;min-height:44px;width:100%;text-align:left" aria-expanded="' + isOpen + '">' +
       '<span class="col"><span class="h3" style="font-size:17px">' + E(s.jour) + ' · ' + E(s.nom) + '</span>' + (sub ? '<span class="muted" style="font-size:12px">' + sub + '</span>' : '') + '</span>' +
-      '<span class="row">' + (done ? '<span style="width:30px;height:30px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center">' + ic('check', 16, '#fff', 3) + '</span>' : '<span style="font-size:11px;color:' + (rattrapage ? 'var(--red)' : 'var(--soft)') + ';font-weight:600">' + status + '</span>') +
+      '<span class="row">' + (done ? '<span style="width:30px;height:30px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center">' + ic('check', 16, '#fff', 3) + '</span>' : '<span style="font-size:11px;white-space:nowrap;color:' + (rattrapage ? 'var(--red)' : 'var(--soft)') + ';font-weight:600">' + status + '</span>') +
       '<span style="transition:transform .2s;display:flex;' + (isOpen ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 22, 'var(--soft)', 2.2) + '</span></span></button>';
     var body = '';
     if (isOpen) {
@@ -300,14 +322,17 @@
       var e = m.exercices ? null : null;
       e = findEx(sh.id); type = 'exercice'; id = e.id;
       titre = e.nom; sous = [e.cible, e.tempo ? 'tempo ' + e.tempo : ''].filter(Boolean).join(' · ');
-      bloc = (e.consigne ? '<div class="card" style="gap:4px"><span class="over" style="font-size:10px">Consigne du coach</span><span style="font-size:13px;line-height:1.5">' + E(e.consigne) + '</span></div>' : '') +
-        '<div class="row muted" style="padding:10px 14px;border-radius:14px;border:1px dashed var(--edge);font-size:13px">' + ic('video', 20, 'var(--grey)') + 'Vidéo de démonstration · bientôt</div>';
+      bloc = e.consigne ? bulle(E(e.consigne)) : '';
     } else {
       type = 'repas'; id = sh.id; // id = date#n
       var n = +id.split('#')[1], nom = m.repasNoms[n - 1];
       titre = nom; sous = S.dateLongue(S.parse(id.split('#')[0]));
-      var jt = m.journee.filter(function (j) { return String(j.repas).toLowerCase() === nom.toLowerCase(); })[0];
-      bloc = '<div class="card" style="gap:4px"><span class="over" style="font-size:10px">Dans ta journée type</span><span style="font-size:13px;line-height:1.5">' + (jt ? E(jt.contenu) : '<span class="muted">Ton plan arrive bientôt.</span>') + '</span></div>';
+      var jt = m.journee.filter(function (j) { return String(j.repas).toLowerCase() === nom.toLowerCase(); })[0] || m.journee[n - 1];
+      var items = jt ? String(jt.contenu).split(/\s*[·\n]\s*/).filter(Boolean).map(function (x) {
+        var q = x.match(/^((?:\d+(?:[.,]\d+)?|½|¼|¾)\s*(?:kg|g|ml|cl|l)?)\s+(?:de |d’|d')?(.*)$/i);
+        return '<div class="between" style="font-size:14px;border-top:1px solid var(--line);padding:9px 0 0"><span style="font-weight:600">' + E(q ? q[2].charAt(0).toUpperCase() + q[2].slice(1) : x.charAt(0).toUpperCase() + x.slice(1)) + '</span><span style="font-weight:700;color:' + (q ? '#3DBE7A' : 'var(--grey)') + '">' + E(q ? q[1] : '—') + '</span></div>';
+      }).join('') : '';
+      bloc = '<div class="card" style="gap:9px">' + (items || '<span class="muted" style="font-size:13px">Ton plan arrive bientôt.</span>') + '</div>';
     }
     var notes = m.msgs.filter(function (x) { return x.type_cible === type && x.cible_id === id; }).slice(-3).map(function (x) {
       return '<div class="card" style="gap:4px;background:var(--bg)"><span class="over" style="font-size:10px">' + (x.destinataire === 'coach' ? 'Ton message au coach' : 'Ta note') + ' · ' + S.dateCourte(S.parse(x.date)) + '</span><span style="font-size:13px">' + E(x.texte) + '</span>' +
@@ -325,71 +350,128 @@
   function xBtn() { return '<button class="x" data-act="close" aria-label="Fermer">' + ic('x', 18, '#fff', 2.2) + '</button>'; }
   function findEx(id) { return st.m.raw.exercices.filter(function (e) { return e.id === id; })[0]; }
 
-  /* Nutrition */
+  /* Suivi : la semaine (repas et habitudes, jours passés corrigeables), plan alimentaire, habitudes */
   function vNutrition() {
-    var m = st.m, t = S.today(), iso = S.iso(t), cur = S.semaineCourante(m, t), sc = S.scoreSemaine(m, cur, t);
-    var meals = m.repasNoms.map(function (nom, i) {
-      var k = iso + '#' + (i + 1), v = m.repas[k];
-      return '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:8px 10px;gap:8px">' +
-        '<button class="tile" data-act="meal" data-id="' + k + '" style="width:auto;flex:1;height:40px;padding:0 10px 0 12px;min-width:0"><span class="row" style="font-weight:700;font-size:14px;min-width:0"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + E(nom) + '</span>' + noteDot('repas', k) + '</span>' + ic('chev', 16, 'var(--soft)', 2.4) + '</button>' +
-        '<div class="row" style="gap:6px"><button class="chip' + (v === 'ok' ? ' on' : '') + '" data-act="repas" data-id="' + k + '" data-v="ok">OK</button><button class="chip' + (v === 'ecart' ? ' ko' : '') + '" data-act="repas" data-id="' + k + '" data-v="ecart">Écart</button></div></div>';
+    var m = st.m, t = S.today(), cur = S.semaineCourante(m, t), lun = S.lundi(m, cur), isoT = S.iso(t);
+    var courts = S.repasCourts(m);
+    var head = '<span></span>';
+    for (var j = 0; j < 7; j++) { var d = S.addDays(lun, j); head += '<span class="gday' + (S.iso(d) === isoT ? ' today' : '') + '">' + S.jourCourt(d).slice(0, 1).toUpperCase() + '<b>' + d.getDate() + '</b></span>'; }
+    function ligne(label, cell) {
+      var h = '<span class="glabel">' + E(label) + '</span>';
+      for (var j = 0; j < 7; j++) { var d = S.addDays(lun, j); h += cell(S.iso(d), d > t); }
+      return h;
+    }
+    var rows = m.repasNoms.map(function (nom, i) {
+      return ligne(courts[i], function (iso, futur) {
+        if (futur) return '<span class="gcell fut"></span>';
+        var v = m.repas[iso + '#' + (i + 1)] || '';
+        return '<button class="gcell ' + (v === 'ok' ? 'ok' : v === 'ecart' ? 'ko' : '') + '" data-act="cycle" data-id="' + iso + '#' + (i + 1) + '" aria-label="' + E(nom) + ' ' + iso + '">' + (v === 'ok' ? ic('check', 13, '#fff', 3) : '') + '</button>';
+      });
     }).join('');
-    var warn = sc.restants <= 2 ? '<span style="font-size:12px;font-weight:700;padding:6px 10px;border-radius:20px;' + (sc.restants <= 0 ? 'background:var(--red)' : 'border:2px solid var(--red)') + '">' + Math.max(0, sc.restants) + ' écart' + (Math.max(0, sc.restants) > 1 ? 's' : '') + ' restant' + (Math.max(0, sc.restants) > 1 ? 's' : '') + '</span>' : '';
-    var habs = m.habActives.map(function (h) {
-      var on = !!m.hab[iso + '#' + h.n];
-      return '<button data-act="hab" data-n="' + h.n + '" aria-pressed="' + on + '" style="height:92px;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:12px;text-align:left;color:#fff;border:2px solid ' + (on ? 'var(--red);background:var(--red)' : 'var(--line);background:var(--card)') + '">' +
-        '<span style="width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;' + (on ? 'background:var(--red-dark)' : 'border:2px solid var(--edge)') + '">' + (on ? '<span style="display:flex;animation:pop .3s ease-out">' + ic('check', 14, '#fff', 3) + '</span>' : '') + '</span>' +
-        '<span class="col" style="gap:1px"><span style="font-size:14px;font-weight:700">' + E(h.label) + '</span><span style="font-size:10px;color:var(--soft)">' + E(h.objectif) + '</span></span></button>';
+    var hrows = m.habActives.map(function (h) {
+      return ligne(h.label, function (iso, futur) {
+        if (futur) return '<span class="gcell fut"></span>';
+        var on = !!m.hab[iso + '#' + h.n];
+        return '<button class="gcell ' + (on ? 'hon' : '') + '" data-act="habd" data-id="' + iso + '#' + h.n + '" aria-pressed="' + on + '" aria-label="' + E(h.label) + ' ' + iso + '">' + (on ? ic('check', 13, '#fff', 3) : '') + '</button>';
+      });
     }).join('');
-    if (m.habActives.length < 3) habs += '<button data-act="habopen" style="height:92px;border-radius:14px;border:2px dashed var(--edge);background:transparent;color:var(--grey);font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px">' + ic('plus', 20, 'var(--grey)') + 'Ta ' + (m.habActives.length + 1) + 'ᵉ habitude</button>';
-    var jt = m.journee.length ? m.journee.map(function (j) {
-      return '<div class="col" style="border-top:1px solid var(--line);padding-top:9px"><span style="font-size:13px;font-weight:700">' + E(j.repas) + '</span><span class="soft" style="font-size:12px;line-height:1.45">' + E(j.contenu) + '</span></div>';
-    }).join('') : '<span class="muted" style="font-size:13px">Ton plan alimentaire arrive bientôt.</span>';
-    return '<main class="screen"><div class="col"><span class="over">' + S.dateLongue(t) + '</span><span class="h1">Alimentation</span></div>' +
-      '<div class="between"><span class="soft" style="font-size:13px">' + sc.okRepas + ' / ' + sc.totalRepas + ' repas OK · objectif 80 %</span>' + warn + '</div>' +
-      '<div class="col" style="gap:8px">' + meals + '</div>' +
-      '<div class="col" style="gap:8px"><div class="between"><span class="h2" style="font-size:20px">Habitudes</span><a href="#" data-act="habopen" class="soft" style="font-size:12px;text-decoration:underline">Modifier</a></div>' +
-      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + habs + '</div></div>' +
-      '<div class="card" style="gap:9px"><div class="between"><span class="h2">Ta journée type</span></div>' + jt + '</div></main>';
+    var plan = m.repasNoms.map(function (nom, i) {
+      return '<button class="tile" data-act="meal" data-id="' + isoT + '#' + (i + 1) + '" style="background:transparent;border:none;border-top:1px solid var(--line);border-radius:0;padding:12px 2px"><span style="font-weight:700;font-size:14px">' + E(nom) + '</span>' + ic('chev', 18, 'var(--soft)', 2.2) + '</button>';
+    }).join('');
+    var habs = m.habActives.map(function (h) { return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:700">' + E(h.label) + '</span><span class="soft">' + E(h.objectif) + '</span></div>'; }).join('');
+    return '<main class="screen"><div class="col"><span class="over">Semaine ' + (((cur - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Suivi</span></div>' +
+      '<div class="card" style="gap:8px;padding:14px 12px"><div class="grid8">' + head + rows + (hrows ? '<span class="gsep"></span>' + hrows : '') + '</div></div>' +
+      '<div class="card" style="gap:0;padding-bottom:4px"><span class="h3" style="padding-bottom:8px">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>' +
+      '<div class="card" style="gap:8px"><div class="between"><span class="h3">Tes habitudes</span><a href="#" data-act="habopen" class="soft" style="font-size:12px;text-decoration:underline">Modifier</a></div>' + (habs || '<span class="muted" style="font-size:13px">Aucune habitude pour l\'instant.</span>') + '</div></main>';
   }
 
-  /* Historique */
+  /* Historique : sagas, chapitres, séances ; bilans et semaines de la saga en cours ; sagas précédentes repliées */
+  function bilansSaga(m, saga, t) {
+    var base = (saga - 1) * 16;
+    return [['Bilan de départ', base + 1], ['Bilan mi-parcours', base + 9], ['Bilan final', base + 16]].map(function (b) {
+      var d = S.lundi(m, b[1]); return { t: b[0], d: d, fait: d <= t };
+    });
+  }
+  function ligneSemaine(sc) {
+    return '<a href="#" data-act="week" data-v="' + sc.n + '" class="card" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border-radius:12px"><span class="oswald" style="width:54px">SEM ' + (((sc.n - 1) % 16) + 1) + '</span><span class="muted" style="flex:1;font-size:12px">' + S.plage(sc.lundi, S.addDays(sc.lundi, 6)) + '</span><span style="font-size:13px;font-weight:700;color:' + (sc.faites === sc.seances && sc.seances ? '#fff' : 'var(--grey)') + '">' + sc.faites + '/' + sc.seances + '</span>' + ic('chev', 18, 'var(--grey)') + '</a>';
+  }
+  function ligneBilan(b) {
+    return '<div class="row" style="gap:10px;padding:9px 0;border-top:1px solid var(--line);' + (b.fait ? '' : 'opacity:.45') + '">' +
+      (b.fait ? '<span class="okdot">' + ic('check', 11, '#fff', 3.5) + '</span>' : '<span class="okdot" style="background:transparent;border:2px solid var(--edge)"></span>') +
+      '<span style="flex:1;font-size:13px;font-weight:600">' + b.t + '</span><span class="muted" style="font-size:12px">' + S.dateCourte(b.d) + '</span></div>';
+  }
   function vHistorique() {
-    var m = st.m, t = S.today(), p = S.progression(m, t);
-    var tiles = [[p.saga, 'Saga'], [p.chapitre, 'Chapitres'], [p.seancesFaites, 'Séances']].map(function (x) {
+    var m = st.m, t = S.today(), p = S.progression(m, t), sagaCur = p.saga;
+    var tiles = [[sagaCur, sagaCur > 1 ? 'Sagas' : 'Saga'], [p.chapitre, p.chapitre > 1 ? 'Chapitres' : 'Chapitre'], [p.seancesFaites, 'Séances']].map(function (x) {
       return '<div class="card" style="padding:12px;gap:2px"><span class="oswald" style="font-size:26px;color:var(--red);font-weight:700">' + x[0] + '</span><span class="muted" style="font-size:11px">' + x[1] + '</span></div>';
     }).join('');
-    var chap = p.debloques.map(function (c) {
-      return '<div class="row" style="gap:12px;padding:8px 0"><span class="oswald" style="width:30px;height:30px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center">' + c.n + '</span><span style="flex:1;font-size:14px;font-weight:600">' + E(c.nom) + '</span><span class="muted" style="font-size:12px">' + S.dateCourte(c.date) + '</span></div>';
-    }).join('') + '<div class="row" style="gap:12px;padding:8px 0"><span class="oswald muted" style="width:30px;height:30px;border-radius:50%;border:2px dashed var(--blue);display:flex;align-items:center;justify-content:center">' + p.suivant + '</span><span class="muted" style="flex:1;font-size:14px">' + E(S.nomChapitre(p.suivant)) + ' · encore ' + Math.max(0, Math.ceil(p.seuilHaut - p.xp)) + ' XP</span></div>';
-    var weeks = '', lastSaga = null;
-    for (var i = p.semaines.length - 1; i >= 0; i--) {
-      var sc = p.semaines[i], saga = Math.ceil(sc.n / 16);
-      if (saga !== lastSaga) { weeks += '<span class="h3" style="margin-top:6px">Saga ' + saga + ' · tes semaines</span>'; lastSaga = saga; }
-      weeks += '<a href="#" data-act="week" data-v="' + sc.n + '" class="card" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border-radius:12px"><span class="oswald" style="width:54px">SEM ' + (((sc.n - 1) % 16) + 1) + '</span><span class="muted" style="flex:1;font-size:12px">' + S.plage(sc.lundi, S.addDays(sc.lundi, 6)) + '</span><span style="font-size:13px;font-weight:700;color:' + (sc.faites === sc.seances && sc.seances ? '#fff' : 'var(--grey)') + '">' + sc.faites + '/' + sc.seances + '</span>' + ic('chev', 18, 'var(--grey)') + '</a>';
+    var parSaga = {};
+    p.semaines.forEach(function (sc) { if (!sc.finie) return; var s = Math.ceil(sc.n / 16); (parSaga[s] = parSaga[s] || []).push(sc); });
+    var weeks = (parSaga[sagaCur] || []).slice().reverse().map(ligneSemaine).join('');
+    var prev = '';
+    for (var s = sagaCur - 1; s >= 1; s--) {
+      var open = !!(st.sagaOpen || {})[s], ws = parSaga[s] || [];
+      var deb = S.lundi(m, (s - 1) * 16 + 1), fin = S.addDays(S.lundi(m, s * 16), 6);
+      prev += '<div class="card" style="gap:8px;padding:6px 14px"><button data-act="sagaopen" data-v="' + s + '" aria-expanded="' + open + '" class="between" style="background:none;border:none;padding:6px 0;color:#fff;text-align:left;min-height:48px;width:100%">' +
+        '<span class="row" style="gap:12px"><span class="oswald" style="font-size:20px;color:var(--red);width:22px;text-align:center">' + s + '</span><span class="col"><span style="font-size:14px;font-weight:700">Saga ' + s + ' · terminée</span><span class="muted" style="font-size:12px">' + S.dateCourte(deb) + ' – ' + S.dateCourte(fin) + ' · 16 semaines</span></span></span>' +
+        '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 18, 'var(--grey)') + '</span></button>' +
+        (open ? '<div class="col" style="gap:0;padding-bottom:10px;animation:fadein .25s ease">' + bilansSaga(m, s, t).map(ligneBilan).join('') + '<div class="col" style="gap:8px;margin-top:10px">' + ws.slice().reverse().map(ligneSemaine).join('') + '</div></div>' : '') + '</div>';
     }
     return '<main class="screen"><div class="col"><span class="over">Depuis le ' + S.dateCourte(m.debut) + '</span><span class="h1">Ton histoire</span></div>' +
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + tiles + '</div>' +
-      '<div class="col"><span class="h3">Chapitres débloqués</span>' + chap + '</div>' +
-      '<div class="col" style="gap:8px">' + (weeks || '<div class="empty">Ton historique apparaîtra ici.</div>') + '</div></main>';
+      '<div class="card" style="gap:0"><span class="h3" style="padding-bottom:6px">Saga ' + sagaCur + ' · tes bilans</span>' + bilansSaga(m, sagaCur, t).map(ligneBilan).join('') + '</div>' +
+      '<div class="col" style="gap:8px"><span class="h3">Saga ' + sagaCur + ' · tes semaines</span>' + (weeks || '<div class="empty" style="padding:16px">Tes semaines apparaîtront ici.</div>') + '</div>' +
+      (prev ? '<div class="col" style="gap:8px"><span class="h3">Tes sagas précédentes</span>' + prev + '</div>' : '') + '</main>';
   }
 
+  function camembert(frac, couleur, taille, label, detail) {
+    var pc = Math.round(Math.max(0, Math.min(1, frac)) * 100);
+    return '<div class="col" style="align-items:center;gap:6px"><div class="pie" style="width:' + taille + 'px;height:' + taille + 'px;background:conic-gradient(' + couleur + ' 0 ' + pc + '%,var(--slate) ' + pc + '% 100%)"><span style="font-size:' + (taille > 90 ? 16 : 11) + 'px">' + pc + ' %</span></div>' +
+      '<span style="font-size:' + (taille > 90 ? 13 : 11) + 'px;font-weight:700;text-align:center">' + E(label) + '</span>' + (detail ? '<span class="muted" style="font-size:11px">' + E(detail) + '</span>' : '') + '</div>';
+  }
   function vPassee() {
     var m = st.m, n = st.histWeek, t = S.today(), sc = S.scoreSemaine(m, n, t), lun = S.lundi(m, n);
+    var habPies = m.habActives.map(function (h, i) {
+      var c = 0, poss = 0;
+      for (var j = 0; j < sc.joursComptes; j++) { poss++; if (m.hab[S.iso(S.addDays(lun, j)) + '#' + h.n]) c++; }
+      return camembert(poss ? c / poss : 0, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', 64, h.label, c + '/' + poss);
+    }).join('');
     var ss = S.seancesSemaine(m, n).map(function (s) {
-      var done = S.faite(m, s), exos = m.exos[s.id] || [];
+      var done = S.faite(m, s), exos = m.exos[s.id] || [], open = done && !!st.open['p' + s.id];
       var rows = exos.map(function (e) {
         var r = m.retEx[e.id] || {};
         return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:9px"><div class="col" style="min-width:0"><span style="font-size:13px;font-weight:700">' + E(e.nom) + '</span><span class="muted" style="font-size:11px">' + E(e.cible) + '</span></div><span style="text-align:right;font-weight:600;font-size:13px">' + E(r.kg || (r.resultat || '–')) + '</span><span class="soft" style="text-align:right;font-weight:600;font-size:13px">' + E(r.rpe || '–') + '</span></div>';
       }).join('');
-      return '<div class="card" style="gap:8px' + (done ? '' : ';opacity:.75') + '"><div class="between"><div class="col"><span class="h3">' + E(s.jour) + ' · ' + E(s.nom) + '</span><span class="muted" style="font-size:12px">' + (done ? 'Faite' + (s.avec_coach === 'oui' ? ' · avec le coach' : '') : 'Non faite') + '</span></div>' +
-        (done ? '<span style="width:30px;height:30px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center">' + ic('check', 16, '#fff', 3) + '</span>' : '<span style="width:30px;height:30px;border-radius:50%;border:2px solid var(--slate)"></span>') + '</div>' +
-        (rows ? '<div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px"><span>Exercice</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' + rows : '') + '</div>';
+      var icon = done ? '<span class="okdot" style="width:28px;height:28px">' + ic('check', 15, '#fff', 3) + '</span>' : '<span class="okdot" style="width:28px;height:28px;background:var(--slate)"><span style="width:10px;height:2px;background:var(--grey);border-radius:1px"></span></span>';
+      var head = '<span class="col"><span class="h3">' + E(s.jour) + ' · ' + E(s.nom) + '</span><span class="muted" style="font-size:12px">' + (done ? 'Validée' : 'Non faite') + '</span></span><span class="row">' + icon + (done ? '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 20, 'var(--soft)') + '</span>' : '') + '</span>';
+      if (!done) return '<div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;background:transparent;border:1px solid var(--line)">' + head + '</div>';
+      return '<div class="card" style="gap:8px"><button data-act="popen" data-id="' + E(s.id) + '" aria-expanded="' + open + '" class="between" style="background:none;border:none;padding:0;color:#fff;text-align:left;min-height:44px;width:100%">' + head + '</button>' +
+        (open && rows ? '<div class="col" style="gap:8px;animation:fadein .25s ease"><div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px"><span>Exercice</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' + rows + '</div>' : '') + '</div>';
     }).join('');
     return '<main class="screen">' + backLink('Ton histoire', 'go', 'historique') +
       '<div class="col"><span class="over">Saga ' + Math.ceil(n / 16) + ' · semaine ' + (((n - 1) % 16) + 1) + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
-      '<div class="card">' + barre('Entraînement', sc.faites + ' / ' + sc.seances + ' séances', sc.entrainement) + barre('Alimentation', sc.okRepas + ' / ' + sc.totalRepas + ' repas OK', sc.alim) + barre('Habitudes', Math.round(sc.habitudes * 100) + ' %', sc.habitudes) + '</div>' +
+      '<div class="card" style="gap:16px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      camembert(sc.entrainement, 'var(--red)', 104, 'Séances', sc.faites + '/' + sc.seances) +
+      camembert(sc.totalRepas ? sc.okRepas / sc.totalRepas : 0, '#3DBE7A', 104, 'Nutrition', sc.okRepas + '/' + sc.totalRepas + ' repas') + '</div>' +
+      (habPies ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habPies + '</div>' : '') + '</div>' +
       (ss || '<div class="empty">Aucune séance cette semaine-là.</div>') + '</main>';
+  }
+
+  /* Séance validée : écran sobre, séances de la semaine et chapitre qui avance */
+  function vBravo() {
+    var b = st.bravo, m = st.m;
+    var bars = '';
+    for (var i = 0; i < b.total; i++) bars += '<span class="sbar' + (i < b.faites ? ' on' : '') + (i === b.faites - 1 ? ' pop' : '') + '"></span>';
+    return '<main class="screen" style="justify-content:center;align-items:center;gap:22px;padding-bottom:40px;text-align:center">' +
+      '<div style="position:relative">' + avatar(104) + '<span class="wave">✋</span></div>' +
+      '<span class="h1" style="font-size:32px;animation:pop .5s ease">Séance validée</span>' +
+      '<div class="card" style="width:100%;gap:14px;text-align:left">' +
+      '<div class="col" style="gap:8px"><div class="between"><span style="font-size:13px;font-weight:700">Tes séances de la semaine</span><span class="oswald" style="font-size:18px">' + b.faites + '/' + b.total + '</span></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(' + b.total + ',minmax(0,1fr));gap:6px">' + bars + '</div></div>' +
+      '<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:14px"><div class="row" style="gap:12px"><span class="oswald" style="font-size:40px;line-height:1;font-weight:700">' + b.chap + '</span><div class="col"><span class="over">Chapitre</span><span class="h2" style="font-size:19px">' + E(b.nom) + '</span></div></div>' +
+      '<div class="bar" style="height:10px"><i id="bbar" style="animation:none;width:' + b.avant.toFixed(1) + '%;transition:width 1.2s ease .4s"></i></div>' +
+      '<span class="muted" style="font-size:12px">Prochain : Ch. ' + b.suivant + ' · ' + E(S.nomChapitre(b.suivant)) + '</span></div></div>' +
+      '<button class="btn white" data-act="go" data-v="accueil">CONTINUER</button></main>';
   }
 
   /* Workout (cardio + minuteur) */
@@ -413,8 +495,8 @@
     return '<main class="screen" style="padding-bottom:30px">' + backLink('Retour à la séance', 'go', 'semaine') +
       '<div class="col"><span class="over">' + E(e.bloc || 'Cardio') + '</span><span class="h1" style="font-size:34px">' + E(e.nom) + '</span>' + (e.cible ? '<span class="muted" style="font-size:12px">' + E(e.cible) + '</span>' : '') + '</div>' +
       (lignes ? '<div class="card">' + lignes + '</div>' : '') +
-      (e.consigne ? '<div class="soft" style="font-size:13px">' + E(e.consigne) + '</div>' : '') +
-      '<div class="col" style="align-items:center;gap:12px;padding:6px 0"><span class="oswald" id="clock" style="font-size:84px;line-height:1;font-weight:700;letter-spacing:2px;color:' + (done ? 'var(--red)' : '#fff') + '">' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss + '</span>' + minute +
+      (e.consigne && !(st.stratFermee || {})[e.id] ? bulle('<span class="oswald" style="font-size:13px;color:var(--red);letter-spacing:1px">LA STRATÉGIE</span><span>' + E(e.consigne) + '</span>', 'closestrat') : '') +
+      '<div class="col" style="align-items:center;gap:12px;padding:6px 0"><span class="oswald" id="clock" style="font-size:76px;line-height:1;font-weight:700;letter-spacing:2px;color:' + (done ? 'var(--red)' : '#fff') + '">' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss + '</span>' + minute +
       (total ? '<div class="bar" style="width:100%"><i id="tbar" style="animation:none;width:' + Math.min(100, el / total * 100).toFixed(1) + '%"></i></div>' : '') +
       '<div class="row" style="gap:12px"><button class="btn" data-act="tgo" style="width:150px;border-radius:26px">' + (done ? 'TERMINÉ' : w.running ? 'PAUSE' : w.before ? 'REPRENDRE' : 'GO') + '</button><button class="x" data-act="treset" style="width:52px;height:52px;border:2px solid var(--edge);background:transparent" aria-label="Remettre à zéro">' + ic('reset', 20, '#fff') + '</button></div></div>' +
       '<div class="col" style="gap:10px;margin-top:auto"><span class="over">Ton résultat</span>' + res +
@@ -486,6 +568,18 @@
     switch (a) {
       case 'reload': load(); break;
       case 'go': stopTimer(); st.view = v; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'seance': stopTimer(); st.view = 'semaine'; st.open[v] = true; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'closebulle': st.bulleFermee = true; render(); break;
+      case 'closestrat': (st.stratFermee = st.stratFermee || {})[st.run.id] = true; render(); break;
+      case 'sagaopen': (st.sagaOpen = st.sagaOpen || {})[v] = !(st.sagaOpen || {})[v]; render(); break;
+      case 'popen': st.open['p' + id] = !st.open['p' + id]; render(); break;
+      case 'cycle':
+        var cv = m.repas[id] || '', nx = cv === '' ? 'ok' : cv === 'ok' ? 'ecart' : '';
+        m.repas[id] = nx; render();
+        save('client.setRepas', { date: id.split('#')[0], repas: id.split('#')[1], statut: nx }); break;
+      case 'habd':
+        var hk = id; m.hab[hk] = !m.hab[hk]; render();
+        save('client.setHabitude', { date: hk.split('#')[0], habitude: hk.split('#')[1], cochee: m.hab[hk] }); break;
       case 'toggle':
         var s = m.seances.filter(function (x) { return x.id === id; })[0];
         var curOpen = st.open[id] !== undefined ? st.open[id] : (!S.faite(m, s) && estAujourdhui(s));
@@ -503,7 +597,12 @@
         save('client.sendNote', { type_cible: type, cible_id: id, destinataire: st.target, texte: txt.trim() }).then(function (msg) { Object.assign(tmp, msg); });
         break;
       case 'valider':
-        m.retSe[id] = { seance_id: id, validee: 'oui', date: S.iso(S.today()) }; st.open[id] = false; render(); toast('Séance validée, bien joué');
+        var tB = S.today(), avant = chapitreInfo(m, tB), sv = m.seances.filter(function (x) { return x.id === id; })[0];
+        m.retSe[id] = { seance_id: id, validee: 'oui', date: S.iso(tB) }; st.open[id] = false;
+        var apres = chapitreInfo(m, tB), ssB = S.seancesSemaine(m, +sv.semaine);
+        st.bravo = { total: ssB.length, faites: ssB.filter(function (x) { return S.faite(m, x); }).length, chap: apres.p.chapitre, nom: apres.p.chapitre ? apres.p.nom : 'Ton histoire commence', suivant: apres.p.suivant,
+          avant: apres.p.chapitre > avant.p.chapitre ? 0 : avant.pct, apres: apres.pct };
+        st.view = 'bravo'; window.scrollTo(0, 0); render();
         save('client.validateSeance', { seance_id: id, date: S.iso(S.today()) }); break;
       case 'repas':
         var nv = m.repas[id] === v ? '' : v; m.repas[id] = nv; render();
