@@ -113,7 +113,7 @@
         '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
         '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (passe ? 'background:var(--line);color:var(--soft)' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : passe ? 'Passé' : dans(n)) + '</span></div>' +
-        '<a href="#" data-act="bilan" data-v="' + S.iso(b.when) + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir le bilan' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a></div>';
+        (rec || n <= 0 ? '<a href="#" data-act="bilan" data-v="' + S.iso(b.when) + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir le bilan' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
     }).join('');
     return '<div class="card" style="gap:14px">' +
       '<div class="between" style="align-items:flex-start;gap:10px"><div class="col" style="gap:3px"><span class="over">Saga ' + g.n + '</span><span style="font-size:14px;font-weight:600">Du ' + S.jourCourt(g.start).toLowerCase() + '. ' + S.dateCourte(g.start) + ' au ' + S.jourCourt(g.end).toLowerCase() + '. ' + S.dateCourte(g.end) + '</span></div>' +
@@ -360,6 +360,7 @@
       case 'adjust': st.adj = { msgId: id, exId: el.getAttribute('data-ex') }; marquer(m, id, null); render(); break;
       case 'closeadj': st.adj = null; render(); break;
       case 'bilan':
+        if (!m.bilans[v] && S.parse(v) > S.today()) return;
         var rec = m.bilans[v] || {}, prv = bilanPrecedent(m, v);
         var tl = S.lignes(rec.tests);
         if (!tl.length && prv) tl = S.lignes(prv.tests).map(function (x) { return [x[0], '']; });
