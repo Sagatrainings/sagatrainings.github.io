@@ -108,12 +108,12 @@
       '<span style="position:absolute;top:13px;height:24px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;left:' + pos(mid) + '%"></span>';
     var reste = g.avant ? 16 : 16 - g.sem;
     var rows = g.bilans.map(function (b, i) {
-      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec = m.bilans[S.iso(b.when)];
-      return '<div class="col" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:10px;border:2px solid ' + (prochain && !rec ? 'var(--red)' : 'transparent') + '"><div class="row" style="gap:12px">' +
+      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec = m.bilans[S.iso(b.when)], afaire = !rec && n <= 2;
+      return '<div class="col" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:10px;border:2px solid ' + (afaire || (prochain && !rec) ? 'var(--red)' : 'transparent') + '"><div class="row" style="gap:12px">' +
         '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
-        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (passe ? 'background:var(--line);color:var(--soft)' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : passe ? 'Passé' : dans(n)) + '</span></div>' +
-        (rec || n <= 0 ? '<a href="#" data-act="bilan" data-v="' + S.iso(b.when) + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir le bilan' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
+        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (rec ? 'background:var(--line);color:var(--soft)' : passe ? 'background:var(--red);color:#fff' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : passe ? 'À faire' : dans(n)) + '</span></div>' +
+        (rec || n <= 2 ? '<a href="#" data-act="bilan" data-v="' + S.iso(b.when) + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir le bilan' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
     }).join('');
     return '<div class="card" style="gap:14px">' +
       '<div class="between" style="align-items:flex-start;gap:10px"><div class="col" style="gap:3px"><span class="over">Saga ' + g.n + '</span><span style="font-size:14px;font-weight:600">Du ' + S.jourCourt(g.start).toLowerCase() + '. ' + S.dateCourte(g.start) + ' au ' + S.jourCourt(g.end).toLowerCase() + '. ' + S.dateCourte(g.end) + '</span></div>' +
@@ -360,7 +360,7 @@
       case 'adjust': st.adj = { msgId: id, exId: el.getAttribute('data-ex') }; marquer(m, id, null); render(); break;
       case 'closeadj': st.adj = null; render(); break;
       case 'bilan':
-        if (!m.bilans[v] && S.parse(v) > S.today()) return;
+        if (!m.bilans[v] && S.daysBetween(S.today(), S.parse(v)) > 2) return;
         var rec = m.bilans[v] || {}, prv = bilanPrecedent(m, v);
         var tl = S.lignes(rec.tests);
         if (!tl.length && prv) tl = S.lignes(prv.tests).map(function (x) { return [x[0], '']; });
