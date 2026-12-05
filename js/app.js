@@ -117,8 +117,9 @@
     else if (v === 'workout') h = vWorkout();
     else if (v === 'planning') h = vPlanning();
     else if (v === 'bravo') h = vBravo();
+    else if (v === 'bilan') h = vBilan();
     else h = vAccueil();
-    var full = v === 'workout' || v === 'planning' || v === 'bravo';
+    var full = v === 'workout' || v === 'planning' || v === 'bravo' || v === 'bilan';
     var key = v + '|' + (st.histWeek || ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
@@ -175,6 +176,7 @@
     var m = st.m, t = S.today(), iso = S.iso(t), ci = chapitreInfo(m, t), p = ci.p, cur = p.semaine;
     var avant = S.daysBetween(m.debut, t) < 0;
     var items = [], plan = planningAFaire();
+    if (S.bilanOuvert(m, t) && !m.bilansSem[cur]) items.push(['À faire ce week-end', 'TON BILAN DE LA SEMAINE', 'bilan', 'accueil']);
     if (plan) items.push([avant ? 'Ta première semaine' : plan === cur ? 'Ta semaine' : 'Ta semaine prochaine', 'PLACE TES SÉANCES', 'plan', plan]);
     S.seancesSemaine(m, Math.max(cur, 1)).forEach(function (s) {
       var d = S.datePrevue(m, s);
@@ -381,24 +383,31 @@
     var habs = m.habActives.map(function (h) { return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:700">' + E(h.label) + '</span><span class="soft">' + E(h.objectif) + '</span></div>'; }).join('');
     return '<main class="screen"><div class="col"><span class="over">Semaine ' + (((cur - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Suivi</span></div>' +
       '<div class="card" style="gap:8px;padding:14px 12px"><div class="grid8">' + head + rows + (hrows ? '<span class="gsep"></span>' + hrows : '') + '</div></div>' +
+      (m.bilansSem[cur] ? '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">Envoyé à Geoffrey</span></span><span class="okdot" style="width:26px;height:26px">' + ic('check', 14, '#fff', 3) + '</span></div>'
+        : S.bilanOuvert(m, t) ? '<a href="#" data-act="bilan" data-v="nutrition" class="card" style="background:var(--red);flex-direction:row;justify-content:space-between;align-items:center"><span class="col"><span class="over" style="color:#fff">À faire ce week-end</span><span class="oswald" style="font-size:19px">TON BILAN DE LA SEMAINE</span></span>' + ic('chev', 24, '#fff', 2.2) + '</a>'
+        : '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700;color:var(--soft)">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">S\'ouvre samedi</span></span>' + ic('lock', 18, 'var(--grey)') + '</div>') +
       '<div class="card" style="gap:0;padding-bottom:4px"><span class="h3" style="padding-bottom:8px">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>' +
       '<div class="card" style="gap:8px"><div class="between"><span class="h3">Tes habitudes</span><a href="#" data-act="habopen" class="soft" style="font-size:12px;text-decoration:underline">Modifier</a></div>' + (habs || '<span class="muted" style="font-size:13px">Aucune habitude pour l\'instant.</span>') + '</div></main>';
   }
 
   /* Historique : sagas, chapitres, séances ; bilans et semaines de la saga en cours ; sagas précédentes repliées */
-  function bilansSaga(m, saga, t) {
-    var base = (saga - 1) * 16;
-    return [['Bilan de départ', base + 1], ['Bilan mi-parcours', base + 9], ['Bilan final', base + 16]].map(function (b) {
-      var d = S.lundi(m, b[1]); return { t: b[0], d: d, fait: d <= t };
-    });
-  }
+  function bilansSaga(m, saga, t) { return S.bilansSaga(m, saga); }
   function ligneSemaine(sc) {
     return '<a href="#" data-act="week" data-v="' + sc.n + '" class="card" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border-radius:12px"><span class="oswald" style="width:54px">SEM ' + (((sc.n - 1) % 16) + 1) + '</span><span class="muted" style="flex:1;font-size:12px">' + S.plage(sc.lundi, S.addDays(sc.lundi, 6)) + '</span><span style="font-size:13px;font-weight:700;color:' + (sc.faites === sc.seances && sc.seances ? '#fff' : 'var(--grey)') + '">' + sc.faites + '/' + sc.seances + '</span>' + ic('chev', 18, 'var(--grey)') + '</a>';
   }
   function ligneBilan(b) {
-    return '<div class="row" style="gap:10px;padding:9px 0;border-top:1px solid var(--line);' + (b.fait ? '' : 'opacity:.45') + '">' +
-      (b.fait ? '<span class="okdot">' + ic('check', 11, '#fff', 3.5) + '</span>' : '<span class="okdot" style="background:transparent;border:2px solid var(--edge)"></span>') +
-      '<span style="flex:1;font-size:13px;font-weight:600">' + b.t + '</span><span class="muted" style="font-size:12px">' + S.dateCourte(b.d) + '</span></div>';
+    var r = b.rec, open = r && !!(st.bOpen || {})[b.iso];
+    var dot = r ? '<span class="okdot">' + ic('check', 11, '#fff', 3.5) + '</span>' : '<span class="okdot" style="background:transparent;border:2px solid var(--edge)"></span>';
+    var tete = dot + '<span style="flex:1;font-size:13px;font-weight:600">' + b.t + '</span><span class="muted" style="font-size:12px">' + S.dateCourte(b.d) + '</span>';
+    if (!r) return '<div class="row" style="gap:10px;padding:9px 0;border-top:1px solid var(--line);opacity:.45">' + tete + '</div>';
+    var obj = String(r.objectifs || '').split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var tests = S.lignes(r.tests);
+    var detail = open ? '<div class="col" style="gap:10px;padding:4px 0 12px 30px;animation:fadein .25s ease">' +
+      (obj.length ? '<div class="col" style="gap:5px"><span class="over" style="font-size:10px">Tes objectifs</span>' + obj.map(function (o) { return '<span style="font-size:13px;display:flex;gap:8px"><span style="width:6px;height:6px;margin-top:7px;background:var(--red);border-radius:1px;flex-shrink:0"></span>' + E(o) + '</span>'; }).join('') + '</div>' : '') +
+      (tests.length ? '<div class="col" style="gap:5px"><span class="over" style="font-size:10px">Tes tests</span>' + tests.map(function (x) { return '<div class="between" style="font-size:13px"><span class="soft">' + E(x[0]) + '</span><b>' + E(x[1] || '') + '</b></div>'; }).join('') + '</div>' : '') +
+      (r.mot ? bulle(E(r.mot)) : '') + '</div>' : '';
+    return '<div style="border-top:1px solid var(--line)"><button data-act="bopen" data-v="' + b.iso + '" aria-expanded="' + open + '" class="row" style="gap:10px;padding:9px 0;width:100%;background:none;border:none;color:#fff;text-align:left;min-height:44px">' + tete +
+      '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 18, 'var(--grey)') + '</span></button>' + detail + '</div>';
   }
   function vHistorique() {
     var m = st.m, t = S.today(), p = S.progression(m, t), sagaCur = p.saga;
@@ -455,6 +464,42 @@
       camembert(sc.totalRepas ? sc.okRepas / sc.totalRepas : 0, '#3DBE7A', 104, 'Nutrition', sc.okRepas + '/' + sc.totalRepas + ' repas') + '</div>' +
       (habPies ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habPies + '</div>' : '') + '</div>' +
       (ss || '<div class="empty">Aucune séance cette semaine-là.</div>') + '</main>';
+  }
+
+  /* Bilan de la semaine (samedi et dimanche) */
+  var RESSENTIS = [['1', 'Dur'], ['2', 'Moyen'], ['3', 'Correct'], ['4', 'Bien'], ['5', 'Top']];
+  function camembert3(fait, possible, total, couleur, sombre, taille, label, detail) {
+    var a = total ? fait / total * 100 : 0, b = total ? (fait + possible) / total * 100 : 0;
+    return '<div class="col" style="align-items:center;gap:6px"><div class="pie" style="width:' + taille + 'px;height:' + taille + 'px;background:conic-gradient(' + couleur + ' 0 ' + a.toFixed(1) + '%,' + sombre + ' ' + a.toFixed(1) + '% ' + b.toFixed(1) + '%,var(--slate) ' + b.toFixed(1) + '% 100%)"><span style="font-size:' + (taille > 90 ? 16 : 11) + 'px">' + fait + '/' + total + '</span></div>' +
+      '<span style="font-size:' + (taille > 90 ? 13 : 11) + 'px;font-weight:700;text-align:center">' + E(label) + '</span>' + (detail ? '<span class="muted" style="font-size:11px">' + E(detail) + '</span>' : '') + '</div>';
+  }
+  function vBilan() {
+    var m = st.m, t = S.today(), n = S.semaineCourante(m, t), lun = S.lundi(m, n), dr = st.bilanDraft;
+    var ss = S.seancesSemaine(m, n), faites = ss.filter(function (s) { return S.faite(m, s); }).length;
+    var jPasses = Math.min(7, S.daysBetween(lun, t)), ok = 0, ko = 0;
+    for (var j = 0; j <= jPasses && j < 7; j++) for (var r = 1; r <= m.nRepas; r++) { var v = m.repas[S.iso(S.addDays(lun, j)) + '#' + r]; if (v === 'ok') ok++; else if (j < jPasses || v === 'ecart') ko++; }
+    var totR = 7 * m.nRepas;
+    var habs = m.habActives.map(function (h, i) {
+      var c = 0, rate = 0;
+      for (var j = 0; j < 7; j++) { var iso = S.iso(S.addDays(lun, j)); if (m.hab[iso + '#' + h.n]) c++; else if (j < jPasses) rate++; }
+      return camembert3(c, 7 - c - rate, 7, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', ['#1A3555', '#22426A', '#2E5078'][i] || '#1A3555', 64, h.label);
+    }).join('');
+    var notes = RESSENTIS.map(function (x) {
+      var on = dr.ressenti === x[0];
+      return '<button data-act="bres" data-v="' + x[0] + '" aria-pressed="' + on + '" style="height:58px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + '"><span class="oswald" style="font-size:20px">' + x[0] + '</span><span style="font-size:9px;font-weight:600">' + x[1] + '</span></button>';
+    }).join('');
+    return '<main class="screen" style="padding-bottom:40px">' + backLink('Fermer', 'go', st.bilanRetour || 'accueil') +
+      '<div class="col"><span class="over">Semaine ' + (((n - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Ton bilan de la semaine</span></div>' +
+      bulle('Comment s\'est passée ta semaine ? 30 secondes, et je m\'adapte.') +
+      '<div class="card" style="gap:10px"><span class="h3">Ton ressenti</span><div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">' + notes + '</div>' +
+      '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">Un mot sur ta semaine (facultatif)<textarea class="field" id="bmot" rows="2">' + E(dr.mot || '') + '</textarea></label></div>' +
+      '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between"><span class="col"><span class="soft" style="font-size:12px;font-weight:600">Ton poids (facultatif)</span><span class="row muted" style="font-size:11px;gap:5px">' + ic('lock', 13, 'var(--grey)') + 'Visible par Geoffrey seulement</span></span>' +
+      '<span class="row" style="gap:6px"><input class="field" id="bpoids" inputmode="decimal" placeholder="—" value="' + E(dr.poids || '') + '" style="width:84px;height:48px;font-size:18px;font-weight:700"><span class="soft" style="font-size:13px">kg</span></span></div>' +
+      '<div class="card" style="gap:16px"><span class="h3">Ta semaine</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      camembert3(faites, ss.length - faites, ss.length, 'var(--red)', '#4A1C26', 104, 'Séances') +
+      camembert3(ok, totR - ok - ko, totR, '#3DBE7A', '#1C4634', 104, 'Nutrition') + '</div>' +
+      (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habs + '</div>' : '') + '</div>' +
+      '<button class="btn" data-act="bsend"' + (dr.ressenti ? '' : ' disabled') + '>ENVOYER À GEOFFREY</button></main>';
   }
 
   /* Séance validée : écran sobre, séances de la semaine et chapitre qui avance */
@@ -568,6 +613,21 @@
     switch (a) {
       case 'reload': load(); break;
       case 'go': stopTimer(); st.view = v; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'bopen': (st.bOpen = st.bOpen || {})[v] = !(st.bOpen || {})[v]; render(); break;
+      case 'bilan':
+        var bn = S.semaineCourante(m, S.today()), ex0 = m.bilansSem[bn] || {};
+        st.bilanDraft = { ressenti: ex0.ressenti || '', mot: ex0.mot || '', poids: ex0.poids || '' }; st.bilanRetour = v || 'accueil';
+        st.view = 'bilan'; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'bres':
+        st.bilanDraft.mot = (document.getElementById('bmot') || {}).value || ''; st.bilanDraft.poids = (document.getElementById('bpoids') || {}).value || '';
+        st.bilanDraft.ressenti = v; render(); break;
+      case 'bsend':
+        var bd = st.bilanDraft, wn = S.semaineCourante(m, S.today());
+        bd.mot = ((document.getElementById('bmot') || {}).value || '').trim(); bd.poids = ((document.getElementById('bpoids') || {}).value || '').trim();
+        if (!bd.ressenti) return;
+        m.bilansSem[wn] = { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids, date: S.iso(S.today()) };
+        st.view = st.bilanRetour || 'accueil'; window.scrollTo(0, 0); render(); toast('Bilan envoyé à Geoffrey');
+        save('client.saveBilanSemaine', { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids }); break;
       case 'seance': stopTimer(); st.view = 'semaine'; st.open[v] = true; st.sheet = null; window.scrollTo(0, 0); render(); break;
       case 'closebulle': st.bulleFermee = true; render(); break;
       case 'closestrat': (st.stratFermee = st.stratFermee || {})[st.run.id] = true; render(); break;

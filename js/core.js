@@ -87,6 +87,8 @@
     m.hab = {}; d.habitudes.forEach(function (h) { m.hab[h.date + '#' + h.habitude] = h.cochee === 'oui'; });
     m.msgs = d.messages || [];
     m.journee = d.journee_type || [];
+    m.bilansSem = {}; (d.bilans_semaine || []).forEach(function (b) { m.bilansSem[+b.semaine] = b; });
+    m.bilans = {}; (d.bilans || []).forEach(function (b) { m.bilans[b.date] = b; });
     return m;
   };
 
@@ -201,6 +203,20 @@
   };
 
   S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
+
+  /* Les 3 grands bilans d'une saga (départ = bilan final de la saga précédente à partir de la 2ᵉ). */
+  S.bilansSaga = function (m, n) {
+    var base = (n - 1) * 16;
+    return [['Bilan de départ', n > 1 ? base : 1], ['Bilan mi-parcours', base + 9], ['Bilan final', base + 16]].map(function (b) {
+      var d = S.lundi(m, b[1]); return { t: b[0], d: d, iso: S.iso(d), rec: m.bilans ? m.bilans[S.iso(d)] : null };
+    });
+  };
+
+  /* Bilan de la semaine : ouvert le samedi et le dimanche de la semaine en cours. */
+  S.bilanOuvert = function (m, t) {
+    t = t || S.today();
+    return S.daysBetween(m.debut, t) >= 0 && (t.getDay() === 6 || t.getDay() === 0);
+  };
 
   /* Noms courts des repas pour les petites cases (accueil, grille de suivi). */
   S.repasCourts = function (m) {

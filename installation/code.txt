@@ -2,10 +2,10 @@
  * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
  * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
  * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
- * Version 1 — décembre 2026.
+ * Version 2 — décembre 2026 (bilans de la semaine et grands bilans).
  */
 
-var VERSION = '1';
+var VERSION = '2';
 
 var TABS = {
   Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif'],
@@ -19,6 +19,8 @@ var TABS = {
   Messages: ['id','client_id','type_cible','cible_id','destinataire','texte','date','lu','reponse','date_reponse'],
   Consignes_en_attente: ['client_id','exercice','consigne','date','appliquee'],
   Journee_type: ['client_id','repas','contenu'],
+  Bilans_semaine: ['client_id','semaine','date','ressenti','mot','poids'],
+  Bilans: ['client_id','date','titre','ressenti','poids','taille','tests','objectifs','mot','modifie_le'],
   Reglages: ['cle','valeur']
 };
 
@@ -46,7 +48,13 @@ function json_(obj) {
 /* ---------- Accès aux onglets ---------- */
 
 function sheet_(name) {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(name);
+  if (!sh && (name === 'Bilans_semaine' || name === 'Bilans')) {
+    // Nouveaux onglets : créés automatiquement la première fois.
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]);
+    sh.getRange(1, 1, 1000, TABS[name].length).setNumberFormat('@');
+  }
   if (!sh) throw new Error('onglet_manquant:' + name);
   return sh;
 }
@@ -141,13 +149,15 @@ function clientData_(c, all) {
     repas: clean_(all.Repas.filter(function (r) { return r.client_id === id; })),
     habitudes: clean_(all.Habitudes.filter(function (r) { return r.client_id === id; })),
     messages: clean_(all.Messages.filter(function (r) { return r.client_id === id; })),
-    journee_type: clean_(all.Journee_type.filter(function (r) { return r.client_id === id; }))
+    journee_type: clean_(all.Journee_type.filter(function (r) { return r.client_id === id; })),
+    bilans_semaine: clean_(all.Bilans_semaine.filter(function (r) { return r.client_id === id; })),
+    bilans: clean_(all.Bilans.filter(function (r) { return r.client_id === id; }))
   };
 }
 
 function loadAll_() {
   var all = {};
-  ['Seances','Exercices','Planning','Retours_exercices','Retours_seances','Repas','Habitudes','Messages','Journee_type'].forEach(function (t) { all[t] = rows_(t); });
+  ['Seances','Exercices','Planning','Retours_exercices','Retours_seances','Repas','Habitudes','Messages','Journee_type','Bilans_semaine','Bilans'].forEach(function (t) { all[t] = rows_(t); });
   return all;
 }
 
@@ -258,6 +268,16 @@ var ACTIONS = {
     });
   },
 
+  'client.saveBilanSemaine': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      return upsert_('Bilans_semaine', ['client_id', 'semaine'], {
+        client_id: c.id, semaine: String(req.semaine), date: now_().slice(0, 10),
+        ressenti: req.ressenti, mot: String(req.mot || '').slice(0, 1000), poids: req.poids
+      });
+    });
+  },
+
   'client.sendNote': function (req) {
     return withLock_(function () {
       var c = clientByToken_(req.jeton);
@@ -306,6 +326,18 @@ var ACTIONS = {
     checkCoach_(req.token);
     var all = loadAll_();
     return rows_('Clients').filter(function (c) { return c.actif !== 'non'; }).map(function (c) { return clientData_(c, all); });
+  },
+
+  'coach.saveBilan': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var c = rows_('Clients').filter(function (x) { return x.id === req.client_id; })[0];
+      if (!c) throw new Error('client_introuvable');
+      return upsert_('Bilans', ['client_id', 'date'], {
+        client_id: c.id, date: req.date, titre: req.titre, ressenti: req.ressenti, poids: req.poids, taille: req.taille,
+        tests: req.tests, objectifs: req.objectifs, mot: req.mot, modifie_le: now_()
+      });
+    });
   },
 
   'coach.reply': function (req) {

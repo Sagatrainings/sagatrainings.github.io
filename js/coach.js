@@ -108,11 +108,12 @@
       '<span style="position:absolute;top:13px;height:24px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;left:' + pos(mid) + '%"></span>';
     var reste = g.avant ? 16 : 16 - g.sem;
     var rows = g.bilans.map(function (b, i) {
-      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next;
-      return '<div class="row" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:12px;border:2px solid ' + (prochain ? 'var(--red)' : 'transparent') + '">' +
-        '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
+      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec = m.bilans[S.iso(b.when)];
+      return '<div class="col" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:10px;border:2px solid ' + (prochain && !rec ? 'var(--red)' : 'transparent') + '"><div class="row" style="gap:12px">' +
+        '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
-        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (passe ? 'background:var(--line);color:var(--soft)' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (passe ? 'Passé' : dans(n)) + '</span></div>';
+        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (passe ? 'background:var(--line);color:var(--soft)' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : passe ? 'Passé' : dans(n)) + '</span></div>' +
+        '<a href="#" data-act="bilan" data-v="' + S.iso(b.when) + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir le bilan' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a></div>';
     }).join('');
     return '<div class="card" style="gap:14px">' +
       '<div class="between" style="align-items:flex-start;gap:10px"><div class="col" style="gap:3px"><span class="over">Saga ' + g.n + '</span><span style="font-size:14px;font-weight:600">Du ' + S.jourCourt(g.start).toLowerCase() + '. ' + S.dateCourte(g.start) + ' au ' + S.jourCourt(g.end).toLowerCase() + '. ' + S.dateCourte(g.end) + '</span></div>' +
@@ -166,7 +167,8 @@
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
-    if (st.view === 'fiche') {
+    if (st.view === 'bilan') root.innerHTML = vBilan();
+    else if (st.view === 'fiche') {
       root.innerHTML = vFiche() + (st.adj ? vAdj() : '');
       var sel = root.querySelector('[data-act=wk][data-v="' + st.wk + '"]');
       if (sel && sel.scrollIntoView) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -176,15 +178,47 @@
   }
 
   var histo = S.historique({
-    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.adj ? st.adj.msgId : ''); },
-    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, adj: st.adj }; },
+    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.adj ? st.adj.msgId : '') + '|' + (st.view === 'bilan' && st.bd ? st.bd.date : ''); },
+    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, adj: st.adj, bd: st.bd }; },
     restore: function (s) {
       if (s.view !== st.view || s.cid !== st.cid) window.scrollTo(0, 0);
       if (s.view === 'fiche' && s.cid !== st.cid) { st.wk = null; st.day = null; st.ex = null; }
-      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.adj = s.adj;
+      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.adj = s.adj; if (s.bd) st.bd = s.bd;
       render();
     }
   });
+
+  /* Grand bilan, rempli pendant le rendez-vous */
+  function bilanPrecedent(m, iso) {
+    return Object.keys(m.bilans).filter(function (d) { return d < iso; }).sort().map(function (d) { return m.bilans[d]; }).pop() || null;
+  }
+  function lireBilan() {
+    var bd = st.bd; if (!bd) return;
+    ['ressenti', 'poids', 'taille', 'objectifs', 'mot'].forEach(function (k) { var el = document.getElementById('b_' + k); if (el) bd[k] = el.value; });
+    var rows = root.querySelectorAll('[data-test]');
+    if (rows.length) bd.tests = Array.prototype.map.call(rows, function (r) { return [r.querySelector('.tn').value, r.querySelector('.tv').value]; });
+  }
+  function vBilan() {
+    var m = client(), bd = st.bd, prev = bilanPrecedent(m, bd.date), prevTests = {};
+    if (prev) S.lignes(prev.tests).forEach(function (x) { prevTests[x[0]] = x[1]; });
+    function champ(id, label, val, ph, extra) { return '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">' + label + '<input class="field" id="b_' + id + '" value="' + E(val || '') + '" placeholder="' + E(ph || '') + '" ' + (extra || '') + ' style="height:46px;font-size:16px"></label>'; }
+    var tests = bd.tests.map(function (x, i) {
+      var avant = prevTests[x[0]];
+      return '<div data-test="' + i + '" style="display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px;align-items:center"><span class="col" style="gap:2px"><input class="field tn" value="' + E(x[0]) + '" placeholder="Ton test" style="text-align:left;padding:0 10px;height:42px">' +
+        (avant ? '<span class="muted" style="font-size:11px">Avant : ' + E(avant) + '</span>' : '') + '</span><input class="field tv" value="' + E(x[1]) + '" placeholder="—" style="height:42px;font-weight:700"></div>';
+    }).join('');
+    function zone(id, label, val, rows, ph) { return '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">' + label + '<textarea class="field" id="b_' + id + '" rows="' + rows + '" placeholder="' + E(ph || '') + '">' + E(val) + '</textarea></label>'; }
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
+      '<div class="col"><span class="over">' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
+      '<div class="card" style="gap:10px"><span class="h3">Comment ça va</span>' + zone('ressenti', 'Ce qu’on te dit : ce qui marche, ce qui coince', bd.ressenti, 3) + '</div>' +
+      '<div class="card" style="gap:10px"><span class="h3">Mesures</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + champ('poids', 'Poids (kg)', bd.poids, '', 'inputmode="decimal"') + champ('taille', 'Tour de taille (cm)', bd.taille, '', 'inputmode="decimal"') + '</div>' +
+      (prev && (prev.poids || prev.taille) ? '<span class="muted" style="font-size:11px">Au bilan précédent : ' + E([prev.poids ? prev.poids + ' kg' : '', prev.taille ? prev.taille + ' cm' : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>' +
+      '<div class="card" style="gap:10px"><div class="between"><span class="h3">Tests</span>' + (prev ? '<span class="muted" style="font-size:11px">Comparés au bilan précédent</span>' : '') + '</div>' + tests +
+      '<button data-act="baddtest" class="chip" style="align-self:flex-start">+ Ajouter un test</button></div>' +
+      '<div class="card" style="gap:10px"><span class="h3">Pour la suite</span>' + zone('objectifs', 'Objectifs (un par ligne)', bd.objectifs, 3) + zone('mot', 'Ton mot (visible dans son appli)', bd.mot, 2) + '</div>' +
+      '<span class="muted" style="font-size:12px;text-align:center">Photos : comparées ensemble sur son téléphone, pas stockées.</span>' +
+      '<button class="btn" data-act="bsave">ENREGISTRER LE BILAN</button></main>';
+  }
 
   function vListe() {
     var t = S.today();
@@ -220,6 +254,9 @@
     var sc = S.scoreSemaine(m, st.wk, t);
     var sum = '<div class="card" style="flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;font-size:12px;color:var(--soft)">' +
       '<span>Entraînement <b style="color:#fff">' + sc.faites + '/' + sc.seances + '</b></span><span>Alimentation <b style="color:#fff">' + (sc.joursComptes ? sc.ecarts + ' écarts sur ' + sc.autorises : '–') + '</b></span><span>Habitudes <b style="color:#fff">' + (sc.possibles ? Math.round(sc.habitudes * 100) + ' %' : '–') + '</b></span></div>';
+    var bs = m.bilansSem[st.wk];
+    if (bs) sum += '<div class="card" style="gap:6px;padding:12px 14px"><div class="between"><span class="over" style="font-size:10px">Son bilan de la semaine</span><span class="oswald" style="font-size:18px">' + E(bs.ressenti) + '/5</span></div>' +
+      (bs.mot ? '<span style="font-size:13px;line-height:1.45">« ' + E(bs.mot) + ' »</span>' : '') + (bs.poids ? '<span class="soft" style="font-size:12px">Poids : ' + E(bs.poids) + ' kg</span>' : '') + '</div>';
     var days = S.seancesSemaine(m, st.wk).map(function (s) { return carte(m, s, unread); }).join('') || '<div class="empty">Pas de séance programmée cette semaine.</div>';
     var repasMsgs = m.msgs.filter(function (x) { return x.type_cible === 'repas' && x.destinataire === 'coach' && msgSemaine(m, x) === st.wk; });
     var repasU = repasMsgs.some(function (x) { return x.lu !== 'oui'; });
@@ -297,7 +334,7 @@
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (a === 'closebg') { if (ev.target === el) { st.adj = null; render(); } return; }
     if (el.tagName === 'A' && a !== 'wa') ev.preventDefault();
-    var m = st.view === 'fiche' ? client() : null;
+    var m = st.view === 'fiche' || st.view === 'bilan' ? client() : null, v = el.getAttribute('data-v');
     switch (a) {
       case 'retry': start(); break;
       case 'create':
@@ -322,6 +359,22 @@
       case 'wa': marquer(m, id, ''); break;
       case 'adjust': st.adj = { msgId: id, exId: el.getAttribute('data-ex') }; marquer(m, id, null); render(); break;
       case 'closeadj': st.adj = null; render(); break;
+      case 'bilan':
+        var rec = m.bilans[v] || {}, prv = bilanPrecedent(m, v);
+        var tl = S.lignes(rec.tests);
+        if (!tl.length && prv) tl = S.lignes(prv.tests).map(function (x) { return [x[0], '']; });
+        if (!tl.length) tl = [['Back squat 3 reps (kg)', ''], ['Tractions', ''], ['Gainage', '']];
+        st.bd = { date: v, titre: rec.titre || el.getAttribute('data-t'), ressenti: rec.ressenti || '', poids: rec.poids || '', taille: rec.taille || '', tests: tl.map(function (x) { return [x[0] || '', x[1] || '']; }), objectifs: rec.objectifs || '', mot: rec.mot || '' };
+        st.view = 'bilan'; window.scrollTo(0, 0); render(); break;
+      case 'baddtest': lireBilan(); st.bd.tests.push(['', '']); render(); break;
+      case 'bfermer': st.view = 'fiche'; render(); break;
+      case 'bsave':
+        lireBilan(); var b = st.bd;
+        var testsTxt = b.tests.filter(function (x) { return String(x[0]).trim(); }).map(function (x) { return String(x[0]).trim() + ' | ' + String(x[1]).trim(); }).join('\n');
+        var payload = { token: st.token, client_id: m.c.id, date: b.date, titre: b.titre, ressenti: b.ressenti.trim(), poids: b.poids.trim(), taille: b.taille.trim(), tests: testsTxt, objectifs: b.objectifs.trim(), mot: b.mot.trim() };
+        m.bilans[b.date] = { date: b.date, titre: payload.titre, ressenti: payload.ressenti, poids: payload.poids, taille: payload.taille, tests: testsTxt, objectifs: payload.objectifs, mot: payload.mot };
+        st.view = 'fiche'; window.scrollTo(0, 0); render(); toast('Bilan enregistré');
+        ecrire('coach.saveBilan', payload); break;
       case 'savecue':
         var cue = document.getElementById('cue').value.trim(), e = exById(m, st.adj.exId), nx = S.prochainSimilaire(m, e);
         if (nx) { nx.ex.consigne = cue; ecrire('coach.setConsigne', { token: st.token, exercice_id: nx.ex.id, consigne: cue }); }
