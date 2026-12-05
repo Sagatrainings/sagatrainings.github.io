@@ -124,7 +124,19 @@
     st.lastKey = key; st.lastSheet = sk;
     root.innerHTML = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
     st.anim = null;
+    histo();
   }
+
+  var histo = S.historique({
+    key: function () { return st.view + '|' + (st.histWeek || '') + '|' + (st.sheet ? st.sheet.type + (st.sheet.id || '') : ''); },
+    snap: function () { return { view: st.view, histWeek: st.histWeek, sheet: st.sheet, run: st.run }; },
+    restore: function (s) {
+      if (s.view !== st.view) { stopTimer(); window.scrollTo(0, 0); }
+      st.view = s.view; st.histWeek = s.histWeek; st.sheet = s.sheet;
+      if (s.view === 'workout' && s.run && (!st.run || st.run.id !== s.run.id)) st.run = { id: s.run.id, running: false, before: 0, startAt: 0 };
+      render();
+    }
+  });
 
   function nav() {
     var tabs = [['accueil', 'home', 'Accueil'], ['semaine', 'cal', 'Semaine'], ['nutrition', 'leaf', 'Nutrition'], ['historique', 'book', 'Historique']];

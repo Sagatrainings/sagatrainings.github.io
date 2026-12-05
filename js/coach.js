@@ -172,7 +172,19 @@
       if (sel && sel.scrollIntoView) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
     }
     else root.innerHTML = vListe();
+    histo();
   }
+
+  var histo = S.historique({
+    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.adj ? st.adj.msgId : ''); },
+    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, adj: st.adj }; },
+    restore: function (s) {
+      if (s.view !== st.view || s.cid !== st.cid) window.scrollTo(0, 0);
+      if (s.view === 'fiche' && s.cid !== st.cid) { st.wk = null; st.day = null; st.ex = null; }
+      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.adj = s.adj;
+      render();
+    }
+  });
 
   function vListe() {
     var t = S.today();

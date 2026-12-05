@@ -201,4 +201,25 @@
   };
 
   S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
+
+  /* Retour arrière (glisser depuis le bord, bouton retour Android) : chaque écran ou volet ouvert
+     ajoute une entrée à l'historique du navigateur ; revenir en arrière réaffiche l'écran précédent
+     au lieu de quitter l'appli. o.key() décrit l'écran, o.snap() le mémorise, o.restore(s) le réaffiche. */
+  S.historique = function (o) {
+    var stack = [], idx = 0, ignore = 0, started = false;
+    window.addEventListener('popstate', function (e) {
+      if (ignore) { ignore--; return; }
+      var i = e.state && typeof e.state.saga === 'number' ? e.state.saga : 0;
+      if (i < 0 || i >= stack.length) i = 0;
+      idx = i; o.restore(stack[i].s);
+    });
+    return function () {
+      var k = o.key();
+      if (!started) { started = true; stack = [{ k: k, s: o.snap() }]; idx = 0; try { history.replaceState({ saga: 0 }, ''); } catch (e) {} return; }
+      if (k === stack[idx].k) { stack[idx].s = o.snap(); return; }
+      if (idx > 0 && k === stack[idx - 1].k) { idx--; stack[idx].s = o.snap(); ignore++; history.back(); return; }
+      stack = stack.slice(0, idx + 1); stack.push({ k: k, s: o.snap() }); idx++;
+      try { history.pushState({ saga: idx }, ''); } catch (e) {}
+    };
+  };
 })();
