@@ -245,15 +245,31 @@
     ]
   };
   S.COMMUNS = ['corps', 'bobos', 'sommeil', 'alim', 'energie', 'stress'];
-  S.MESURES = [['poids', 'Poids', 'kg'], ['taille', 'Taille', 'cm'], ['photos', 'Photos', ''], ['Squat', 'Squat', 'kg'], ['Bench', 'Bench', 'kg'], ['Deadlift', 'Deadlift', 'kg'], ['2 km rameur', '2 km rameur', '']];
+  S.MESURES = [['poids', 'Poids', 'kg'], ['taille', 'Taille', 'cm'], ['photos', 'Photos', '']];
+  /* Tests par défaut au premier bilan ; ensuite on reprend ceux du bilan précédent (modifiables, on peut en ajouter). */
+  S.TESTS_DEFAUT = ['Squat', 'Bench', 'Deadlift', '2 km rameur'];
+  S.uniteTest = function (nom) { return /^(squat|bench|deadlift)$/i.test(String(nom).trim()) ? 'kg' : ''; };
+  S.nomsTests = function (lus) {
+    var vus = {}, out = [];
+    lus.forEach(function (b) { (b ? b.t : []).forEach(function (x) { var k = x[0].trim().toLowerCase(); if (k && !vus[k]) { vus[k] = 1; out.push(x[0].trim()); } }); });
+    return out;
+  };
+  S.valTest = function (b, nom) { var k = String(nom).trim().toLowerCase(), f = (b ? b.t : []).filter(function (x) { return x[0].trim().toLowerCase() === k; })[0]; return f ? f[1] : ''; };
+  S.ecart = function (a, z, unite) {
+    if (/:/.test(a + z)) return '';
+    var x = parseFloat(String(a).replace(',', '.')), y = parseFloat(String(z).replace(',', '.'));
+    if (isNaN(x) || isNaN(y)) return '';
+    var d = Math.round((y - x) * 10) / 10;
+    return (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',') + (unite ? ' ' + unite : '');
+  };
   S.typeBilan = function (titre) { return /final/i.test(titre) ? 'final' : /mi/i.test(titre) ? 'mi' : 'depart'; };
   /* Contenu d'un bilan enregistré : réponses { clé: { n, t } } et mesures { clé: valeur }. */
   S.lireBilan = function (rec) {
     if (!rec) return null;
     var r = {}; try { r = JSON.parse(rec.reponses || '{}') || {}; } catch (e) { r = {}; }
     var mz = { poids: rec.poids || '', taille: rec.taille || '', photos: rec.photos || '' };
-    S.lignes(rec.tests).forEach(function (x) { mz[x[0]] = x[1] || ''; });
-    return { r: r, m: mz, reg: rec.regularite || '', titre: rec.titre, date: rec.date };
+    var t = S.lignes(rec.tests).map(function (x) { return [x[0] || '', x[1] || '']; }).filter(function (x) { return x[0]; });
+    return { r: r, m: mz, t: t, reg: rec.regularite || '', titre: rec.titre, date: rec.date };
   };
   /* Régularité dans l'appli entre le début de la saga et le bilan (semaines terminées avant le lundi du bilan). */
   S.regulariteBilan = function (m, saga, dateBilan) {

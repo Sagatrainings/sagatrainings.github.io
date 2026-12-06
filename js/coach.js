@@ -202,6 +202,8 @@
     var bd = st.bd; if (!bd) return;
     root.querySelectorAll('[data-rt]').forEach(function (el) { var k = el.getAttribute('data-rt'); (bd.r[k] = bd.r[k] || {}).t = el.value; });
     root.querySelectorAll('[data-mz]').forEach(function (el) { bd.m[el.getAttribute('data-mz')] = el.value; });
+    root.querySelectorAll('[data-tn]').forEach(function (el) { var i = +el.getAttribute('data-tn'); if (bd.tests[i]) bd.tests[i][0] = el.value; });
+    root.querySelectorAll('[data-tv]').forEach(function (el) { var i = +el.getAttribute('data-tv'); if (bd.tests[i]) bd.tests[i][1] = el.value; });
     var rg = document.getElementById('b_reg'); if (rg) bd.reg = rg.value;
   }
   function vBilan() {
@@ -232,6 +234,16 @@
         : '<span class="row" style="gap:3px"><input class="field" data-mz="' + E(mz[0]) + '" value="' + E(bd.m[mz[0]] || '') + '" placeholder="—" inputmode="' + (mz[0] === '2 km rameur' ? 'text' : 'decimal') + '" style="height:44px;font-size:16px;font-weight:700;padding:0 4px">' + (mz[2] ? '<span class="muted" style="font-size:10px">' + mz[2] + '</span>' : '') + '</span>';
       return '<div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:10px"><span style="font-size:13px;font-weight:700">' + mz[1] + '</span>' + cells + input + '</div>';
     }).join('');
+    var trows = bd.tests.map(function (x, i) {
+      var cells = prec.map(function (p) { var v = S.valTest(p.b, x[0]); return '<span class="muted" style="text-align:center;font-size:13px">' + E(v || '—') + '</span>'; }).join('');
+      var u = S.uniteTest(x[0]);
+      return '<div class="col" style="gap:6px;border-top:1px solid var(--line);padding-top:10px">' +
+        '<div class="row" style="gap:6px"><input class="field" data-tn="' + i + '" value="' + E(x[0]) + '" placeholder="Nom du test" style="height:40px;font-size:13px;font-weight:700;text-align:left;padding:0 10px;flex:1">' +
+        '<button data-act="btestdel" data-v="' + i + '" aria-label="Retirer ce test" style="width:40px;height:40px;border-radius:10px;border:1px solid var(--edge);background:transparent;display:flex;align-items:center;justify-content:center;padding:0">' + ic('x', 14, 'var(--grey)', 2.4) + '</button></div>' +
+        '<div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px;align-items:center"><span></span>' + cells +
+        '<span class="row" style="gap:3px"><input class="field" data-tv="' + i + '" value="' + E(x[1]) + '" placeholder="—" style="height:44px;font-size:16px;font-weight:700;padding:0 4px">' + (u ? '<span class="muted" style="font-size:10px">' + u + '</span>' : '') + '</span></div></div>';
+    }).join('');
+    mrows += '<span class="over" style="font-size:10px;margin-top:6px">Tests</span>' + trows + '<button data-act="btestadd" class="chip" style="align-self:flex-start;margin-top:4px">+ Ajouter un test</button>';
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
       '<div class="col"><span class="over">Saga ' + saga + ' · ' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
       '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + qs + '</div>' + reg +
@@ -259,6 +271,12 @@
       var a = parseFloat(String(vals[0]).replace(',', '.')), z = parseFloat(String(vals[vals.length - 1]).replace(',', '.')), delta = '';
       if (vals.length > 1 && !isNaN(a) && !isNaN(z) && mz[0] !== '2 km rameur') { var d = Math.round((z - a) * 10) / 10; delta = (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',') + ' ' + mz[2]; }
       return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:13px;gap:8px"><span style="font-weight:700">' + mz[1] + '</span><span class="row" style="gap:8px"><span>' + vals.map(function (v, i) { return '<span style="' + (i === vals.length - 1 ? 'font-weight:700;color:#fff' : 'color:var(--grey)') + '">' + E(v || '—') + '</span>'; }).join(' <span style="color:var(--slate)">→</span> ') + (mz[2] ? ' <span class="muted" style="font-size:11px">' + mz[2] + '</span>' : '') + '</span>' + (delta ? '<span style="color:#3DBE7A;font-size:11px;font-weight:700">' + delta + '</span>' : '') + '</span></div>';
+    }).join('');
+    mes += S.nomsTests(faits.map(function (x) { return x.b; })).map(function (nom) {
+      var vals = faits.map(function (x) { return S.valTest(x.b, nom); }), u = S.uniteTest(nom);
+      if (!vals.some(Boolean)) return '';
+      var pleins = vals.filter(Boolean), delta = pleins.length > 1 ? S.ecart(pleins[0], pleins[pleins.length - 1], u) : '';
+      return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:13px;gap:8px"><span style="font-weight:700">' + E(nom) + '</span><span class="row" style="gap:8px"><span>' + vals.map(function (v, k) { return '<span style="' + (k === vals.length - 1 ? 'font-weight:700;color:#fff' : 'color:var(--grey)') + '">' + E(v || '—') + '</span>'; }).join(' <span style="color:var(--slate)">→</span> ') + (u ? ' <span class="muted" style="font-size:11px">' + u + '</span>' : '') + '</span>' + (delta ? '<span style="color:#3DBE7A;font-size:11px;font-weight:700">' + delta + '</span>' : '') + '</span></div>';
     }).join('');
     var regs = bloc('Régularité', faits.map(function (x) {
       if (S.typeBilan(x.titre) === 'depart' && x.iso === S.bilansSaga(m, saga)[0].iso) return { t: x.t, txt: '' };
@@ -422,16 +440,20 @@
         if (!m.bilans[v] && S.daysBetween(S.today(), S.parse(v)) > 2) return;
         var lu = S.lireBilan(m.bilans[v]) || { r: {}, m: {}, reg: '' };
         st.bdRetour = st.view === 'bilans' ? 'bilans' : 'fiche';
-        st.bd = { date: v, saga: +(el.getAttribute('data-s') || st.cmpSaga || sagaDeDate(m, v)), titre: (m.bilans[v] && m.bilans[v].titre) || el.getAttribute('data-t'), r: JSON.parse(JSON.stringify(lu.r)), m: Object.assign({}, lu.m), reg: lu.reg };
+        var tl = lu.t && lu.t.length ? lu.t : null;
+        if (!tl) { var avant = Object.keys(m.bilans).filter(function (d) { return d < v; }).sort().reverse().map(function (d) { return S.lireBilan(m.bilans[d]); }).filter(function (b) { return b.t.length; })[0]; tl = avant ? avant.t.map(function (x) { return [x[0], '']; }) : S.TESTS_DEFAUT.map(function (n) { return [n, '']; }); }
+        st.bd = { tests: tl.map(function (x) { return [x[0], x[1]]; }), date: v, saga: +(el.getAttribute('data-s') || st.cmpSaga || sagaDeDate(m, v)), titre: (m.bilans[v] && m.bilans[v].titre) || el.getAttribute('data-t'), r: JSON.parse(JSON.stringify(lu.r)), m: Object.assign({}, lu.m), reg: lu.reg };
         st.view = 'bilan'; window.scrollTo(0, 0); render(); break;
       case 'bnote':
         lireFormBilan(); var bk = el.getAttribute('data-k'); (st.bd.r[bk] = st.bd.r[bk] || {}).n = +v;
         var y0 = window.scrollY; render(); window.scrollTo(0, y0); break;
+      case 'btestadd': lireFormBilan(); st.bd.tests.push(['', '']); var y1 = window.scrollY; render(); window.scrollTo(0, y1); break;
+      case 'btestdel': lireFormBilan(); st.bd.tests.splice(+v, 1); var y2 = window.scrollY; render(); window.scrollTo(0, y2); break;
       case 'bilans': st.cmpSaga = +v; st.view = 'bilans'; window.scrollTo(0, 0); render(); break;
       case 'bfermer': st.view = st.view === 'bilan' ? (st.bdRetour || 'fiche') : 'fiche'; window.scrollTo(0, 0); render(); break;
       case 'bsave':
         lireFormBilan(); var b = st.bd;
-        var tests = ['Squat', 'Bench', 'Deadlift', '2 km rameur'].map(function (k) { return k + ' | ' + String(b.m[k] || '').trim(); }).join('\n');
+        var tests = b.tests.filter(function (x) { return String(x[0]).trim(); }).map(function (x) { return String(x[0]).trim().replace(/\|/g, '/') + ' | ' + String(x[1]).trim().replace(/\|/g, '/'); }).join('\n');
         var payload = { token: st.token, client_id: m.c.id, date: b.date, titre: b.titre, reponses: JSON.stringify(b.r), poids: String(b.m.poids || '').trim(), taille: String(b.m.taille || '').trim(), photos: String(b.m.photos || '').trim(), tests: tests, regularite: String(b.reg || '').trim() };
         m.bilans[b.date] = { date: b.date, titre: b.titre, reponses: payload.reponses, poids: payload.poids, taille: payload.taille, photos: payload.photos, tests: tests, regularite: payload.regularite };
         st.cmpSaga = b.saga; st.view = 'bilans'; window.scrollTo(0, 0); render(); toast('Bilan enregistré');

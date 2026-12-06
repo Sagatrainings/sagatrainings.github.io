@@ -416,10 +416,10 @@
           return '<span class="col" style="align-items:center;gap:2px"><span class="oswald" style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;' + (last ? 'background:var(--red)' : 'background:var(--line);color:var(--soft)') + '">' + v.n + '</span><span class="muted" style="font-size:9px">' + v.e + '</span></span>';
         }).join('<span style="color:var(--slate);font-size:11px;margin-bottom:12px">›</span>') + '</span></div>';
       }).join('');
-      var tests = ['Squat', 'Bench', 'Deadlift', '2 km rameur'].map(function (k) {
-        var vals = faits.map(function (f) { return f.m[k]; }).filter(Boolean);
+      var tests = S.nomsTests(faits).map(function (k) {
+        var vals = faits.map(function (f) { return S.valTest(f, k); }).filter(Boolean), u = S.uniteTest(k);
         if (!vals.length) return '';
-        return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:600">' + k + '</span><span>' + (vals.length > 1 ? '<span class="muted">' + E(vals[0]) + '</span> <span style="color:var(--slate)">→</span> ' : '') + '<b>' + E(vals[vals.length - 1]) + '</b></span></div>';
+        return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:600">' + E(k) + '</span><span>' + (vals.length > 1 ? '<span class="muted">' + E(vals[0]) + '</span> <span style="color:var(--slate)">→</span> ' : '') + '<b>' + E(vals[vals.length - 1]) + '</b>' + (u ? ' ' + u : '') + '</span></div>';
       }).join('');
       var ty = S.typeBilan(cur.titre), obj = cur.r.objectif && cur.r.objectif.t, proch = cur.r.prochain && cur.r.prochain.t;
       var suite = [obj ? (ty === 'final' ? 'Objectif atteint ? ' : ty === 'mi' ? 'Ton objectif : ' : 'Ton objectif : ') + obj : '', proch ? 'Ton prochain objectif : ' + proch : ''].filter(Boolean);
