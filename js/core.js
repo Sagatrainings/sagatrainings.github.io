@@ -97,6 +97,13 @@
   S.seancesSemaine = function (m, n) { return m.seances.filter(function (s) { return +s.semaine === n; }); };
   S.faite = function (m, s) { var r = m.retSe[s.id]; return !!r && r.validee === 'oui'; };
   S.datePrevue = function (m, s) { var p = m.plan[s.id]; return p && p.date ? S.parse(p.date) : null; };
+  /* Séances triées par jour prévu (celles pas encore placées à la fin, dans l'ordre du programme). */
+  S.parDate = function (m, liste) {
+    return liste.slice().sort(function (a, b) {
+      var da = m.plan[a.id] && m.plan[a.id].date || '9999', db = m.plan[b.id] && m.plan[b.id].date || '9999';
+      return da < db ? -1 : da > db ? 1 : (+a.ordre || 0) - (+b.ordre || 0);
+    });
+  };
 
   /* Score d'une semaine (0 à 100). jusqua = dernier jour compté (exclu) pour l'alimentation et les habitudes. */
   S.scoreSemaine = function (m, n, today) {

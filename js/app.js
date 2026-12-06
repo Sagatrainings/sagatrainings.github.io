@@ -54,7 +54,7 @@
   function load(silent) {
     if (!silent) {
       var c = lireCache();
-      if (c) { st.m = S.model(c); autoPlanning(); render(); silent = true; }
+      if (c) { st.m = S.model(c); reprendreVue(); autoPlanning(); render(); silent = true; }
       else root.innerHTML = '<div class="loader"><div class="spin"></div>Chargement de ta saga…</div>';
     }
     var seq = st.wseq || 0, premier = !st.m;
@@ -63,7 +63,7 @@
       if ((st.pending || 0) > 0 || (st.wseq || 0) !== seq) { setTimeout(function () { load(true); }, 1500); return; }
       if (!premier && occupe()) { setTimeout(function () { load(true); }, 3000); return; }
       st.m = S.model(d);
-      if (premier) autoPlanning();
+      if (premier) { reprendreVue(); autoPlanning(); }
       render();
     }).catch(function (e) {
       if (!premier && String(e.message).indexOf('lien_invalide') < 0) return; // hors ligne : on garde l'affichage en mémoire
@@ -98,6 +98,14 @@
     var lock = ss.every(function (s) { return m.plan[s.id] && m.plan[s.id].verrouille === 'oui'; });
     return lock ? null : cible;
   }
+  /* Après un rechargement de la page, on revient sur l'écran où l'on était. */
+  function reprendreVue() {
+    if (st.vueReprise) return; st.vueReprise = true;
+    try {
+      var s = JSON.parse(sessionStorage.getItem('sagaVue') || 'null');
+      if (s && s.v) { st.view = s.v; if (s.v === 'passee') { if (s.w) st.histWeek = s.w; else st.view = 'historique'; } }
+    } catch (e) {}
+  }
   function autoPlanning() { var n = planningAFaire(); if (n) openPlanning(n); }
 
   function openPlanning(n) {
@@ -127,6 +135,7 @@
     root.innerHTML = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
     st.anim = null;
     if (v === 'bravo') setTimeout(function () { var b = document.getElementById('bbar'); if (b && st.bravo) b.style.width = st.bravo.apres.toFixed(1) + '%'; }, 60);
+    try { if (['accueil', 'semaine', 'nutrition', 'historique', 'passee'].indexOf(v) >= 0) sessionStorage.setItem('sagaVue', JSON.stringify({ v: v, w: st.histWeek })); } catch (e) {}
     histo();
     if (tuto) tutoAfficher(); else tutoVerifier();
   }
@@ -228,13 +237,13 @@
     for (var i = 0; i < 7; i++) {
       var d = S.addDays(lun, i), iso = S.iso(d);
       var here = ss.filter(function (s) { var pd = S.datePrevue(m, s); return pd && S.iso(pd) === iso; });
-      var tag = here.map(function (s) { return String(s.jour).replace(/jour\s*/i, 'J'); }).join('·');
+      var tag = here.length ? '●'.repeat(Math.min(here.length, 3)) : '';
       var done = here.length && here.every(function (s) { return S.faite(m, s); });
       days += '<div class="day' + (iso === S.iso(t) ? ' today' : '') + '"><span class="over" style="font-size:10px;letter-spacing:1px">' + S.jourCourt(d) + '</span><span class="oswald" style="font-size:16px">' + d.getDate() + '</span><span style="font-size:9px;font-weight:700;height:12px;color:' + (done ? 'var(--red)' : 'var(--blue-l)') + '">' + E(tag) + '</span></div>';
     }
     var locked = ss.length && ss.every(function (s) { return m.plan[s.id] && m.plan[s.id].verrouille === 'oui'; });
     var lockLine = ss.length ? '<div class="row muted" style="font-size:11px">' + ic('lock', 14) + '<span>' + (locked ? 'Planning verrouillé · ' : 'Planning pas encore verrouillé · ') + '</span><a href="#" data-act="plan" data-v="' + cur + '" class="soft" style="text-decoration:underline">' + (locked ? 'modifier' : 'placer mes séances') + '</a></div>' : '';
-    var list = retard.map(function (s) { return carteSeance(s, true); }).join('') + ss.map(function (s) { return carteSeance(s, false); }).join('');
+    var list = retard.map(function (s) { return carteSeance(s, true); }).join('') + S.parDate(m, ss).map(function (s) { return carteSeance(s, false); }).join('');
     if (!ss.length && !retard.length) list = '<div class="empty">Pas encore de séances programmées cette semaine. Ton coach les prépare.</div>';
     return '<main class="screen"><div class="col"><span class="over">Saga ' + p.saga + ' · semaine ' + p.semaineSaga + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
       '<div class="col" style="gap:6px"><div class="week7">' + days + '</div>' + lockLine + '</div>' + list + '</main>';
@@ -250,7 +259,7 @@
     var status = done ? 'Faite' : rattrapage ? 'À rattraper' : d ? (estAujourdhui(s) ? 'Aujourd\'hui' : S.jour(d).replace(/^./, function (c) { return c.toUpperCase(); })) : 'À placer';
     var sub = s.avec_coach === 'oui' ? 'Avec le coach' : 'En autonomie';
     var head = '<button class="row" data-act="toggle" data-id="' + E(s.id) + '" style="background:none;border:none;padding:0;color:#fff;justify-content:space-between;min-height:44px;width:100%;text-align:left" aria-expanded="' + isOpen + '">' +
-      '<span class="col"><span class="h3" style="font-size:17px">' + E(s.jour) + ' · ' + E(s.nom) + '</span>' + (sub ? '<span class="muted" style="font-size:12px">' + sub + '</span>' : '') + '</span>' +
+      '<span class="col"><span class="h3" style="font-size:17px">' + E(s.nom) + '</span>' + (sub ? '<span class="muted" style="font-size:12px">' + sub + '</span>' : '') + '</span>' +
       '<span class="row">' + (done ? '<span style="width:30px;height:30px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center">' + ic('check', 16, '#fff', 3) + '</span>' : '<span style="font-size:11px;white-space:nowrap;color:' + (rattrapage ? 'var(--red)' : 'var(--soft)') + ';font-weight:600">' + status + '</span>') +
       '<span style="transition:transform .2s;display:flex;' + (isOpen ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 22, 'var(--soft)', 2.2) + '</span></span></button>';
     var body = '';
@@ -474,14 +483,14 @@
       for (var j = 0; j < sc.joursComptes; j++) { poss++; if (m.hab[S.iso(S.addDays(lun, j)) + '#' + h.n]) c++; }
       return camembert(poss ? c / poss : 0, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', 64, h.label, c + '/' + poss);
     }).join('');
-    var ss = S.seancesSemaine(m, n).map(function (s) {
+    var ss = S.parDate(m, S.seancesSemaine(m, n)).map(function (s) {
       var done = S.faite(m, s), exos = m.exos[s.id] || [], open = done && !!st.open['p' + s.id];
       var rows = exos.map(function (e) {
         var r = m.retEx[e.id] || {};
         return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:9px"><div class="col" style="min-width:0"><span style="font-size:13px;font-weight:700">' + E(e.nom) + '</span><span class="muted" style="font-size:11px">' + E(e.cible) + '</span></div><span style="text-align:right;font-weight:600;font-size:13px">' + E(r.kg || (r.resultat || '–')) + '</span><span class="soft" style="text-align:right;font-weight:600;font-size:13px">' + E(r.rpe || '–') + '</span></div>';
       }).join('');
       var icon = done ? '<span class="okdot" style="width:28px;height:28px">' + ic('check', 15, '#fff', 3) + '</span>' : '<span class="okdot" style="width:28px;height:28px;background:var(--slate)"><span style="width:10px;height:2px;background:var(--grey);border-radius:1px"></span></span>';
-      var head = '<span class="col"><span class="h3">' + E(s.jour) + ' · ' + E(s.nom) + '</span><span class="muted" style="font-size:12px">' + (done ? 'Validée' : 'Non faite') + '</span></span><span class="row">' + icon + (done ? '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 20, 'var(--soft)') + '</span>' : '') + '</span>';
+      var head = '<span class="col"><span class="h3">' + E(s.nom) + '</span><span class="muted" style="font-size:12px">' + (done ? 'Validée' : 'Non faite') + '</span></span><span class="row">' + icon + (done ? '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 20, 'var(--soft)') + '</span>' : '') + '</span>';
       if (!done) return '<div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;background:transparent;border:1px solid var(--line)">' + head + '</div>';
       return '<div class="card" style="gap:8px"><button data-act="popen" data-id="' + E(s.id) + '" aria-expanded="' + open + '" class="between" style="background:none;border:none;padding:0;color:#fff;text-align:left;min-height:44px;width:100%">' + head + '</button>' +
         (open && rows ? '<div class="col" style="gap:8px;animation:fadein .25s ease"><div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px"><span>Exercice</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' + rows + '</div>' : '') + '</div>';
