@@ -540,7 +540,7 @@
     function carte(el) { return el ? el.closest('.card') : null; }
     var ecarts = Math.round(7 * m.nRepas * 0.2);
     if (v === 'accueil') return [
-      [main.firstElementChild, 'Ici, où tu en es : ta saga dure 16 semaines, avec 3 bilans ensemble.'],
+      ['libre', '<b>Bienvenue ' + E(m.c.prenom) + ' !</b> Je suis Geoffrey, ton coach. Ta saga dure 16 semaines, avec 3 bilans ensemble. Je te fais faire le tour de l’appli en quelques bulles.'],
       [q('.dayitem'), 'Ici, ta séance du jour. Appuie dessus pour l’ouvrir.'],
       [q('.mtile') && q('.mtile').parentElement, 'Ici, tes repas. <b>1 appui</b> : repas respecté. <b>2 appuis</b> : un écart. Pour valider ta semaine, tu as droit à <b>' + ecarts + ' écarts</b> maximum.'],
       [q('.htile') && q('.htile').parentElement, 'Ici, tes habitudes : à cocher tous les jours.'],
@@ -578,8 +578,8 @@
     return [];
   }
   var tuto = null, tutoEl = null;
-  function tutoVus() { try { return JSON.parse(localStorage.getItem('sagaTuto:' + st.m.c.id) || '{}'); } catch (e) { return st.tutoMem || (st.tutoMem = {}); } }
-  function tutoMarquer(v) { var o = tutoVus(); o[v] = 1; try { localStorage.setItem('sagaTuto:' + st.m.c.id, JSON.stringify(o)); } catch (e) { st.tutoMem = o; } }
+  function tutoVus() { try { return JSON.parse(localStorage.getItem('sagaTuto2:' + st.m.c.id) || '{}'); } catch (e) { return st.tutoMem || (st.tutoMem = {}); } }
+  function tutoMarquer(v) { var o = tutoVus(); o[v] = 1; try { localStorage.setItem('sagaTuto2:' + st.m.c.id, JSON.stringify(o)); } catch (e) { st.tutoMem = o; } }
   function tutoVerifier() {
     var v = st.view;
     if (tuto || st.sheet || !st.m || tutoVus()[v]) return;
@@ -595,7 +595,16 @@
   function tutoAfficher() {
     if (!tuto) return;
     if (st.view !== tuto.v) { tuto = null; if (tutoEl) { tutoEl.remove(); tutoEl = null; } return; }
-    var e = tuto.etapes[tuto.i], els = Array.isArray(e[0]) ? e[0] : [e[0]];
+    var e = tuto.etapes[tuto.i];
+    if (e[0] === 'libre') {
+      window.scrollTo(0, 0);
+      if (!tutoEl) { tutoEl = document.createElement('div'); tutoEl.className = 'tz'; document.body.appendChild(tutoEl); tutoEl.addEventListener('click', function () { if (!tuto) return; tuto.i++; if (tuto.i >= tuto.etapes.length) tutoFin(); else tutoAfficher(); }); }
+      var n0 = tuto.etapes.length;
+      tutoEl.innerHTML = '<div style="position:fixed;inset:0;background:rgba(5,12,25,.76)"></div><div class="tbub" style="top:32%">' + avatar(40) +
+        '<div class="b"><span>' + e[1] + '</span><div class="between"><span class="muted" style="font-size:11px;color:#5A6070;font-weight:600">' + (tuto.i + 1) + ' / ' + n0 + '</span><span class="tnext">Suivant</span></div></div></div>';
+      return;
+    }
+    var els = Array.isArray(e[0]) ? e[0] : [e[0]];
     if (!els[0] || !document.body.contains(els[0])) { tuto.etapes = tutoEtapes(tuto.v).filter(function (x) { return x[0]; }); e = tuto.etapes[tuto.i]; if (!e) return tutoFin(); els = Array.isArray(e[0]) ? e[0] : [e[0]]; }
     els[0].scrollIntoView({ block: 'center' });
     setTimeout(function () {
