@@ -2,10 +2,10 @@
  * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
  * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
  * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
- * Version 2 — décembre 2026 (bilans de la semaine et grands bilans).
+ * Version 3 — décembre 2026 (grands bilans selon la fiche de bilan : échange noté, mesures, photos).
  */
 
-var VERSION = '2';
+var VERSION = '3';
 
 var TABS = {
   Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif'],
@@ -20,7 +20,7 @@ var TABS = {
   Consignes_en_attente: ['client_id','exercice','consigne','date','appliquee'],
   Journee_type: ['client_id','repas','contenu'],
   Bilans_semaine: ['client_id','semaine','date','ressenti','mot','poids'],
-  Bilans: ['client_id','date','titre','ressenti','poids','taille','tests','objectifs','mot','modifie_le'],
+  Bilans: ['client_id','date','titre','ressenti','poids','taille','tests','objectifs','mot','modifie_le','reponses','photos','regularite'],
   Reglages: ['cle','valeur']
 };
 
@@ -56,6 +56,11 @@ function sheet_(name) {
     sh.getRange(1, 1, 1000, TABS[name].length).setNumberFormat('@');
   }
   if (!sh) throw new Error('onglet_manquant:' + name);
+  if (name === 'Bilans' && sh.getLastColumn && sh.getLastColumn() < TABS[name].length) {
+    // Colonnes ajoutées en version 3 : on complète l'en-tête.
+    sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]);
+    sh.getRange(1, 1, 1000, TABS[name].length).setNumberFormat('@');
+  }
   return sh;
 }
 
@@ -334,8 +339,9 @@ var ACTIONS = {
       var c = rows_('Clients').filter(function (x) { return x.id === req.client_id; })[0];
       if (!c) throw new Error('client_introuvable');
       return upsert_('Bilans', ['client_id', 'date'], {
-        client_id: c.id, date: req.date, titre: req.titre, ressenti: req.ressenti, poids: req.poids, taille: req.taille,
-        tests: req.tests, objectifs: req.objectifs, mot: req.mot, modifie_le: now_()
+        client_id: c.id, date: req.date, titre: req.titre, poids: req.poids, taille: req.taille, tests: req.tests,
+        reponses: String(req.reponses || '').slice(0, 20000), photos: String(req.photos || '').slice(0, 500),
+        regularite: String(req.regularite || '').slice(0, 2000), modifie_le: now_()
       });
     });
   },

@@ -204,6 +204,67 @@
 
   S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
 
+  /* Grands bilans : questions de la fiche de bilan (validée le 06/12/2026).
+     n = la question a une note de 1 à 5 ; c = libellé court pour l'avant / après (questions communes aux 3 bilans). */
+  S.QBILAN = {
+    depart: [
+      { k: 'objectif', q: 'Ton objectif : qu’est-ce que tu veux atteindre, et pour quand ?' },
+      { k: 'pourquoi', q: 'Pourquoi maintenant ?' },
+      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
+      { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' },
+      { k: 'sommeil', q: 'Sommeil : heure de coucher, heure de lever, qualité', n: 1, c: 'Ton sommeil' },
+      { k: 'alim', q: 'Alimentation : nombre de repas, grignotage, ce qui coince', n: 1, c: 'Ton alimentation' },
+      { k: 'energie', q: 'Ton énergie au quotidien', n: 1, c: 'Ton énergie' },
+      { k: 'stress', q: 'Ton stress', n: 1, c: 'Ton stress' },
+      { k: 'lacher', q: 'Ce qui pourrait te faire lâcher' }
+    ],
+    mi: [
+      { k: 'objectif', q: 'Ton objectif est-il toujours le bon ?' },
+      { k: 'general', q: 'Ton ressenti général', n: 1 },
+      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
+      { k: 'marche', q: 'Ce qui marche bien' },
+      { k: 'coince', q: 'Ce qui coince (séances, alimentation, habitudes)' },
+      { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' },
+      { k: 'sommeil', q: 'Ton sommeil', n: 1, c: 'Ton sommeil' },
+      { k: 'alim', q: 'Ton alimentation', n: 1, c: 'Ton alimentation' },
+      { k: 'energie', q: 'Ton énergie au quotidien', n: 1, c: 'Ton énergie' },
+      { k: 'stress', q: 'Ton stress', n: 1, c: 'Ton stress' },
+      { k: 'changements', q: 'Changements dans ton quotidien (travail, vacances, déménagement…)' }
+    ],
+    final: [
+      { k: 'objectif', q: 'Objectif atteint ? (oui / en partie / non) et pourquoi' },
+      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
+      { k: 'change', q: 'Ce qui a le plus changé pour toi' },
+      { k: 'dur', q: 'Ce qui a été le plus dur' },
+      { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' },
+      { k: 'sommeil', q: 'Ton sommeil', n: 1, c: 'Ton sommeil' },
+      { k: 'alim', q: 'Ton alimentation', n: 1, c: 'Ton alimentation' },
+      { k: 'energie', q: 'Ton énergie au quotidien', n: 1, c: 'Ton énergie' },
+      { k: 'stress', q: 'Ton stress', n: 1, c: 'Ton stress' },
+      { k: 'prochain', q: 'Ton prochain objectif' }
+    ]
+  };
+  S.COMMUNS = ['corps', 'bobos', 'sommeil', 'alim', 'energie', 'stress'];
+  S.MESURES = [['poids', 'Poids', 'kg'], ['taille', 'Taille', 'cm'], ['photos', 'Photos', ''], ['Squat', 'Squat', 'kg'], ['Bench', 'Bench', 'kg'], ['Deadlift', 'Deadlift', 'kg'], ['2 km rameur', '2 km rameur', '']];
+  S.typeBilan = function (titre) { return /final/i.test(titre) ? 'final' : /mi/i.test(titre) ? 'mi' : 'depart'; };
+  /* Contenu d'un bilan enregistré : réponses { clé: { n, t } } et mesures { clé: valeur }. */
+  S.lireBilan = function (rec) {
+    if (!rec) return null;
+    var r = {}; try { r = JSON.parse(rec.reponses || '{}') || {}; } catch (e) { r = {}; }
+    var mz = { poids: rec.poids || '', taille: rec.taille || '', photos: rec.photos || '' };
+    S.lignes(rec.tests).forEach(function (x) { mz[x[0]] = x[1] || ''; });
+    return { r: r, m: mz, reg: rec.regularite || '', titre: rec.titre, date: rec.date };
+  };
+  /* Régularité dans l'appli entre le début de la saga et le bilan (semaines terminées avant le lundi du bilan). */
+  S.regulariteBilan = function (m, saga, dateBilan) {
+    var p = S.progression(m, S.parse(dateBilan)), deb = (saga - 1) * 16 + 1;
+    var ws = p.semaines.filter(function (sc) { return sc.n >= deb && sc.finie; });
+    if (!ws.length) return null;
+    var parf = ws.filter(function (sc) { return sc.xp >= 99.5; }).length, f = 0, s = 0, e = 0, rep = 0, hc = 0, hp = 0;
+    ws.forEach(function (sc) { f += sc.faites; s += sc.seances; e += sc.ecarts; rep += sc.totalRepas; hc += sc.coches; hp += sc.possibles; });
+    return { semaines: ws.length, parfaites: parf, faites: f, seances: s, ecarts: e, repas: rep, habitudes: hp ? Math.round(hc / hp * 100) : null, chapitre: p.chapitre, nom: p.nom };
+  };
+
   /* Les 3 grands bilans d'une saga (départ = bilan final de la saga précédente à partir de la 2ᵉ). */
   S.bilansSaga = function (m, n) {
     var base = (n - 1) * 16;

@@ -113,7 +113,7 @@
         '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
         '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (rec ? 'background:var(--line);color:var(--soft)' : passe ? 'background:var(--red);color:#fff' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : passe ? 'À faire' : dans(n)) + '</span></div>' +
-        (rec || n <= 2 ? '<a href="#" data-act="bilan" data-v="' + S.iso(b.when) + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir le bilan' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
+        (rec || n <= 2 ? '<a href="#" data-act="' + (rec ? 'bilans' : 'bilan') + '" data-v="' + (rec ? g.n : S.iso(b.when)) + '" data-s="' + g.n + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir les bilans' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
     }).join('');
     return '<div class="card" style="gap:14px">' +
       '<div class="between" style="align-items:flex-start;gap:10px"><div class="col" style="gap:3px"><span class="over">Saga ' + g.n + '</span><span style="font-size:14px;font-weight:600">Du ' + S.jourCourt(g.start).toLowerCase() + '. ' + S.dateCourte(g.start) + ' au ' + S.jourCourt(g.end).toLowerCase() + '. ' + S.dateCourte(g.end) + '</span></div>' +
@@ -168,6 +168,7 @@
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
     if (st.view === 'bilan') root.innerHTML = vBilan();
+    else if (st.view === 'bilans') root.innerHTML = vBilans();
     else if (st.view === 'fiche') {
       root.innerHTML = vFiche() + (st.adj ? vAdj() : '');
       var sel = root.querySelector('[data-act=wk][data-v="' + st.wk + '"]');
@@ -178,46 +179,104 @@
   }
 
   var histo = S.historique({
-    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.adj ? st.adj.msgId : '') + '|' + (st.view === 'bilan' && st.bd ? st.bd.date : ''); },
-    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, adj: st.adj, bd: st.bd }; },
+    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.adj ? st.adj.msgId : '') + '|' + (st.view === 'bilan' && st.bd ? st.bd.date : '') + (st.view === 'bilans' ? st.cmpSaga : ''); },
+    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, adj: st.adj, bd: st.bd, cmpSaga: st.cmpSaga }; },
     restore: function (s) {
       if (s.view !== st.view || s.cid !== st.cid) window.scrollTo(0, 0);
       if (s.view === 'fiche' && s.cid !== st.cid) { st.wk = null; st.day = null; st.ex = null; }
-      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.adj = s.adj; if (s.bd) st.bd = s.bd;
+      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.adj = s.adj; if (s.bd) st.bd = s.bd; if (s.cmpSaga) st.cmpSaga = s.cmpSaga;
       render();
     }
   });
 
-  /* Grand bilan, rempli pendant le rendez-vous */
-  function bilanPrecedent(m, iso) {
-    return Object.keys(m.bilans).filter(function (d) { return d < iso; }).sort().map(function (d) { return m.bilans[d]; }).pop() || null;
+  /* Grands bilans (fiche de bilan du 06/12/2026) : formulaire au format téléphone, puis vue des 3 bilans d'une saga */
+  function lienSur(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
+  function sagaDeDate(m, iso) { return Math.max(1, Math.ceil(S.semaineDe(m, S.parse(iso)) / 16)); }
+  function bilansDeSaga(m, saga) {
+    return S.bilansSaga(m, saga).map(function (b, i) { return { t: ['Départ', 'Mi-parcours', 'Final'][i], titre: b.t, iso: b.iso, d: b.d, b: S.lireBilan(m.bilans[b.iso]) }; });
   }
-  function lireBilan() {
+  function noteBtn(k, v, on) {
+    return '<button data-act="bnote" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + on + '" aria-label="Note ' + v + ' sur 5" style="width:44px;height:44px;border-radius:12px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + ';font-family:Oswald,sans-serif;font-size:18px;font-weight:600;padding:0">' + v + '</button>';
+  }
+  function lireFormBilan() {
     var bd = st.bd; if (!bd) return;
-    ['ressenti', 'poids', 'taille', 'objectifs', 'mot'].forEach(function (k) { var el = document.getElementById('b_' + k); if (el) bd[k] = el.value; });
-    var rows = root.querySelectorAll('[data-test]');
-    if (rows.length) bd.tests = Array.prototype.map.call(rows, function (r) { return [r.querySelector('.tn').value, r.querySelector('.tv').value]; });
+    root.querySelectorAll('[data-rt]').forEach(function (el) { var k = el.getAttribute('data-rt'); (bd.r[k] = bd.r[k] || {}).t = el.value; });
+    root.querySelectorAll('[data-mz]').forEach(function (el) { bd.m[el.getAttribute('data-mz')] = el.value; });
+    var rg = document.getElementById('b_reg'); if (rg) bd.reg = rg.value;
   }
   function vBilan() {
-    var m = client(), bd = st.bd, prev = bilanPrecedent(m, bd.date), prevTests = {};
-    if (prev) S.lignes(prev.tests).forEach(function (x) { prevTests[x[0]] = x[1]; });
-    function champ(id, label, val, ph, extra) { return '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">' + label + '<input class="field" id="b_' + id + '" value="' + E(val || '') + '" placeholder="' + E(ph || '') + '" ' + (extra || '') + ' style="height:46px;font-size:16px"></label>'; }
-    var tests = bd.tests.map(function (x, i) {
-      var avant = prevTests[x[0]];
-      return '<div data-test="' + i + '" style="display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px;align-items:center"><span class="col" style="gap:2px"><input class="field tn" value="' + E(x[0]) + '" placeholder="Ton test" style="text-align:left;padding:0 10px;height:42px">' +
-        (avant ? '<span class="muted" style="font-size:11px">Avant : ' + E(avant) + '</span>' : '') + '</span><input class="field tv" value="' + E(x[1]) + '" placeholder="—" style="height:42px;font-weight:700"></div>';
+    var m = client(), bd = st.bd, type = S.typeBilan(bd.titre), saga = bd.saga;
+    var prec = bilansDeSaga(m, saga).filter(function (x) { return x.iso < bd.date && x.b; });
+    var qs = S.QBILAN[type].map(function (q) {
+      var cur = bd.r[q.k] || {}, av = '';
+      if (q.n && q.c) av = prec.map(function (x) { var n = x.b.r[q.k] && x.b.r[q.k].n; return n ? (prec.length > 1 ? x.t.slice(0, 3).replace('Mi-', 'Mi') + ' ' : 'Départ : ') + n : ''; }).filter(Boolean).join(' · ');
+      return '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px">' +
+        '<span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + '</span>' +
+        (q.n ? '<div class="between" style="gap:8px"><div class="row" style="gap:6px">' + [1, 2, 3, 4, 5].map(function (v) { return noteBtn(q.k, v, +cur.n === v); }).join('') + '</div><span class="muted" style="font-size:11px;text-align:right">' + E(av) + '</span></div>' : '') +
+        '<textarea class="field" data-rt="' + q.k + '" rows="5" style="min-height:120px;font-size:15px;line-height:1.5">' + E(cur.t || '') + '</textarea></div>';
     }).join('');
-    function zone(id, label, val, rows, ph) { return '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">' + label + '<textarea class="field" id="b_' + id + '" rows="' + rows + '" placeholder="' + E(ph || '') + '">' + E(val) + '</textarea></label>'; }
+    var reg = '';
+    if (type !== 'depart') {
+      var rr = S.regulariteBilan(m, saga, bd.date);
+      var tiles = rr ? [[rr.parfaites + ' / ' + rr.semaines, 'semaines parfaites'], [rr.faites + ' / ' + rr.seances, 'séances faites'], [rr.ecarts, 'écarts sur ' + rr.repas + ' repas'], [rr.habitudes === null ? '—' : rr.habitudes + ' %', 'habitudes tenues']] : [];
+      if (rr && type === 'final') tiles.splice(1, 0, [rr.chapitre, 'chapitre atteint']);
+      reg = '<div class="card" style="gap:12px"><div class="col" style="gap:4px"><span class="h3">Dans l’appli</span><span class="muted" style="font-size:11px">Calculé automatiquement</span></div>' +
+        (tiles.length ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + tiles.map(function (x) { return '<div style="background:var(--bg);border-radius:12px;padding:10px 12px" class="col"><span class="oswald" style="font-size:22px;font-weight:700">' + E(x[0]) + '</span><span class="muted" style="font-size:11px">' + E(x[1]) + '</span></div>'; }).join('') + '</div>' : '<span class="muted" style="font-size:13px">Pas encore de semaine terminée.</span>') +
+        '<label class="soft" style="font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:6px">Ce qu’on en dit<textarea class="field" id="b_reg" rows="3" style="font-size:15px">' + E(bd.reg || '') + '</textarea></label></div>';
+    }
+    var cols = prec.map(function (x) { return x.t; }).concat(['Aujourd’hui']);
+    var tmpl = '78px repeat(' + cols.length + ',minmax(0,1fr))';
+    var mrows = S.MESURES.map(function (mz) {
+      var cells = prec.map(function (x) { var v = x.b.m[mz[0]] || ''; return mz[0] === 'photos' ? (lienSur(v) ? '<a href="' + E(lienSur(v)) + '" target="_blank" rel="noopener" class="soft" style="text-align:center;font-size:12px;text-decoration:underline">Voir</a>' : '<span class="muted" style="text-align:center">—</span>') : '<span class="muted" style="text-align:center;font-size:13px">' + E(v || '—') + '</span>'; }).join('');
+      var input = mz[0] === 'photos' ? '<input class="field" data-mz="photos" value="' + E(bd.m.photos || '') + '" placeholder="Coller le lien" style="height:44px;font-size:12px;text-align:left;padding:0 10px">'
+        : '<span class="row" style="gap:3px"><input class="field" data-mz="' + E(mz[0]) + '" value="' + E(bd.m[mz[0]] || '') + '" placeholder="—" inputmode="' + (mz[0] === '2 km rameur' ? 'text' : 'decimal') + '" style="height:44px;font-size:16px;font-weight:700;padding:0 4px">' + (mz[2] ? '<span class="muted" style="font-size:10px">' + mz[2] + '</span>' : '') + '</span>';
+      return '<div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:10px"><span style="font-size:13px;font-weight:700">' + mz[1] + '</span>' + cells + input + '</div>';
+    }).join('');
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
-      '<div class="col"><span class="over">' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
-      '<div class="card" style="gap:10px"><span class="h3">Comment ça va</span>' + zone('ressenti', 'Ce qu’on te dit : ce qui marche, ce qui coince', bd.ressenti, 3) + '</div>' +
-      '<div class="card" style="gap:10px"><span class="h3">Mesures</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + champ('poids', 'Poids (kg)', bd.poids, '', 'inputmode="decimal"') + champ('taille', 'Tour de taille (cm)', bd.taille, '', 'inputmode="decimal"') + '</div>' +
-      (prev && (prev.poids || prev.taille) ? '<span class="muted" style="font-size:11px">Au bilan précédent : ' + E([prev.poids ? prev.poids + ' kg' : '', prev.taille ? prev.taille + ' cm' : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>' +
-      '<div class="card" style="gap:10px"><div class="between"><span class="h3">Tests</span>' + (prev ? '<span class="muted" style="font-size:11px">Comparés au bilan précédent</span>' : '') + '</div>' + tests +
-      '<button data-act="baddtest" class="chip" style="align-self:flex-start">+ Ajouter un test</button></div>' +
-      '<div class="card" style="gap:10px"><span class="h3">Pour la suite</span>' + zone('objectifs', 'Objectifs (un par ligne)', bd.objectifs, 3) + zone('mot', 'Ton mot (visible dans son appli)', bd.mot, 2) + '</div>' +
-      '<span class="muted" style="font-size:12px;text-align:center">Photos : comparées ensemble sur son téléphone, pas stockées.</span>' +
+      '<div class="col"><span class="over">Saga ' + saga + ' · ' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
+      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + qs + '</div>' + reg +
+      '<div class="card" style="gap:10px"><span class="h3">Mesures</span><div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px"><span></span>' + cols.map(function (c) { return '<span class="muted" style="text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700">' + c + '</span>'; }).join('') + '</div>' + mrows +
+      '<span class="muted" style="font-size:11px;line-height:1.4">Photos : lien vers un dossier privé de ton Drive (jamais « toute personne ayant le lien »).</span></div>' +
       '<button class="btn" data-act="bsave">ENREGISTRER LE BILAN</button></main>';
+  }
+  function vBilans() {
+    var m = client(), saga = st.cmpSaga, bs = bilansDeSaga(m, saga), faits = bs.filter(function (x) { return x.b; });
+    function pill(n, last) { return n ? '<span class="oswald" style="width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;' + (last ? 'background:var(--red)' : 'background:var(--line);color:var(--soft)') + '">' + n + '</span>' : '<span></span>'; }
+    function bloc(lab, vals) {
+      return '<div class="col" style="gap:6px;border-top:1px solid var(--line);padding-top:12px"><span style="font-size:14px;font-weight:700">' + E(lab) + '</span>' + vals.map(function (v, i) {
+        var last = i === vals.length - 1;
+        return '<div style="display:grid;grid-template-columns:76px 30px minmax(0,1fr);gap:8px;align-items:start"><span class="muted" style="font-size:11px;padding-top:7px">' + v.t + '</span>' + pill(v.n, last) + '<span style="font-size:13px;line-height:1.45;padding-top:6px;color:' + (last ? '#fff' : 'var(--soft)') + '">' + (v.txt ? E(v.txt) : '—') + '</span></div>';
+      }).join('') + '</div>';
+    }
+    var rep = function (x, k) { return x.b.r[k] || {}; };
+    var obj = bloc('L’objectif', faits.map(function (x) { return { t: x.t, txt: rep(x, 'objectif').t }; }));
+    var suite = bloc('Et la suite', faits.map(function (x) { var ty = S.typeBilan(x.titre); return { t: x.t, txt: rep(x, ty === 'depart' ? 'lacher' : ty === 'mi' ? 'coince' : 'prochain').t }; }));
+    var ress = S.COMMUNS.map(function (k) { var q = S.QBILAN.depart.filter(function (x) { return x.k === k; })[0]; return bloc(q.c, faits.map(function (x) { var r = rep(x, k); return { t: x.t, n: r.n, txt: r.t }; })); }).join('');
+    var mes = S.MESURES.map(function (mz) {
+      if (mz[0] === 'photos') return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:13px"><span style="font-weight:700">Photos</span><span class="row" style="gap:12px">' + faits.map(function (x) { return lienSur(x.b.m.photos) ? '<a href="' + E(lienSur(x.b.m.photos)) + '" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;text-decoration:underline">' + x.t.replace('-parcours', '') + '</a>' : ''; }).join('') + '</span></div>';
+      var vals = faits.map(function (x) { return x.b.m[mz[0]] || ''; });
+      if (!vals.some(Boolean)) return '';
+      var a = parseFloat(String(vals[0]).replace(',', '.')), z = parseFloat(String(vals[vals.length - 1]).replace(',', '.')), delta = '';
+      if (vals.length > 1 && !isNaN(a) && !isNaN(z) && mz[0] !== '2 km rameur') { var d = Math.round((z - a) * 10) / 10; delta = (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',') + ' ' + mz[2]; }
+      return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:13px;gap:8px"><span style="font-weight:700">' + mz[1] + '</span><span class="row" style="gap:8px"><span>' + vals.map(function (v, i) { return '<span style="' + (i === vals.length - 1 ? 'font-weight:700;color:#fff' : 'color:var(--grey)') + '">' + E(v || '—') + '</span>'; }).join(' <span style="color:var(--slate)">→</span> ') + (mz[2] ? ' <span class="muted" style="font-size:11px">' + mz[2] + '</span>' : '') + '</span>' + (delta ? '<span style="color:#3DBE7A;font-size:11px;font-weight:700">' + delta + '</span>' : '') + '</span></div>';
+    }).join('');
+    var regs = bloc('Régularité', faits.map(function (x) {
+      if (S.typeBilan(x.titre) === 'depart' && x.iso === S.bilansSaga(m, saga)[0].iso) return { t: x.t, txt: '' };
+      var rr = S.regulariteBilan(m, saga, x.iso);
+      return { t: x.t, txt: rr ? rr.parfaites + '/' + rr.semaines + ' semaines parfaites · ' + rr.faites + '/' + rr.seances + ' séances' + (S.typeBilan(x.titre) === 'final' ? ' · chapitre ' + rr.chapitre : '') + (x.b.reg ? ' — ' + x.b.reg : '') : x.b.reg };
+    }));
+    var modif = bs.map(function (x) {
+      var ouvert = x.b || S.daysBetween(S.today(), x.d) <= 2;
+      return ouvert ? '<a href="#" data-act="bilan" data-v="' + x.iso + '" data-t="' + E(x.titre) + '" class="chip" style="' + (x.b ? '' : 'background:var(--red);border-color:var(--red);color:#fff') + '">' + (x.b ? 'Modifier · ' : 'Faire · ') + x.t + '</a>' : '';
+    }).join('');
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
+      '<div class="col"><span class="over">Saga ' + saga + '</span><span class="h1">Tes ' + (faits.length > 1 ? faits.length + ' bilans' : 'bilans') + '</span></div>' +
+      '<span class="muted" style="font-size:11px">' + bs.map(function (x) { return x.t + ' ' + S.dateCourte(x.d); }).join(' · ') + '</span>' +
+      (faits.length ? '<div class="card" style="gap:4px"><span class="h3">Objectif</span>' + obj + suite + '</div>' +
+        '<div class="card" style="gap:4px"><span class="h3">Ressenti</span>' + ress + '</div>' +
+        '<div class="card" style="gap:4px"><span class="h3">Mesures</span>' + mes + '</div>' +
+        '<div class="card" style="gap:4px"><span class="h3">Dans l’appli</span>' + regs + '</div>' : '<div class="empty">Aucun bilan rempli pour cette saga.</div>') +
+      '<div class="row" style="gap:8px;flex-wrap:wrap">' + modif + '</div></main>';
   }
 
   function vListe() {
@@ -334,7 +393,7 @@
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (a === 'closebg') { if (ev.target === el) { st.adj = null; render(); } return; }
     if (el.tagName === 'A' && a !== 'wa') ev.preventDefault();
-    var m = st.view === 'fiche' || st.view === 'bilan' ? client() : null, v = el.getAttribute('data-v');
+    var m = st.view === 'fiche' || st.view === 'bilan' || st.view === 'bilans' ? client() : null, v = el.getAttribute('data-v');
     switch (a) {
       case 'retry': start(); break;
       case 'create':
@@ -361,20 +420,21 @@
       case 'closeadj': st.adj = null; render(); break;
       case 'bilan':
         if (!m.bilans[v] && S.daysBetween(S.today(), S.parse(v)) > 2) return;
-        var rec = m.bilans[v] || {}, prv = bilanPrecedent(m, v);
-        var tl = S.lignes(rec.tests);
-        if (!tl.length && prv) tl = S.lignes(prv.tests).map(function (x) { return [x[0], '']; });
-        if (!tl.length) tl = [['Back squat 3 reps (kg)', ''], ['Tractions', ''], ['Gainage', '']];
-        st.bd = { date: v, titre: rec.titre || el.getAttribute('data-t'), ressenti: rec.ressenti || '', poids: rec.poids || '', taille: rec.taille || '', tests: tl.map(function (x) { return [x[0] || '', x[1] || '']; }), objectifs: rec.objectifs || '', mot: rec.mot || '' };
+        var lu = S.lireBilan(m.bilans[v]) || { r: {}, m: {}, reg: '' };
+        st.bdRetour = st.view === 'bilans' ? 'bilans' : 'fiche';
+        st.bd = { date: v, saga: +(el.getAttribute('data-s') || st.cmpSaga || sagaDeDate(m, v)), titre: (m.bilans[v] && m.bilans[v].titre) || el.getAttribute('data-t'), r: JSON.parse(JSON.stringify(lu.r)), m: Object.assign({}, lu.m), reg: lu.reg };
         st.view = 'bilan'; window.scrollTo(0, 0); render(); break;
-      case 'baddtest': lireBilan(); st.bd.tests.push(['', '']); render(); break;
-      case 'bfermer': st.view = 'fiche'; render(); break;
+      case 'bnote':
+        lireFormBilan(); var bk = el.getAttribute('data-k'); (st.bd.r[bk] = st.bd.r[bk] || {}).n = +v;
+        var y0 = window.scrollY; render(); window.scrollTo(0, y0); break;
+      case 'bilans': st.cmpSaga = +v; st.view = 'bilans'; window.scrollTo(0, 0); render(); break;
+      case 'bfermer': st.view = st.view === 'bilan' ? (st.bdRetour || 'fiche') : 'fiche'; window.scrollTo(0, 0); render(); break;
       case 'bsave':
-        lireBilan(); var b = st.bd;
-        var testsTxt = b.tests.filter(function (x) { return String(x[0]).trim(); }).map(function (x) { return String(x[0]).trim() + ' | ' + String(x[1]).trim(); }).join('\n');
-        var payload = { token: st.token, client_id: m.c.id, date: b.date, titre: b.titre, ressenti: b.ressenti.trim(), poids: b.poids.trim(), taille: b.taille.trim(), tests: testsTxt, objectifs: b.objectifs.trim(), mot: b.mot.trim() };
-        m.bilans[b.date] = { date: b.date, titre: payload.titre, ressenti: payload.ressenti, poids: payload.poids, taille: payload.taille, tests: testsTxt, objectifs: payload.objectifs, mot: payload.mot };
-        st.view = 'fiche'; window.scrollTo(0, 0); render(); toast('Bilan enregistré');
+        lireFormBilan(); var b = st.bd;
+        var tests = ['Squat', 'Bench', 'Deadlift', '2 km rameur'].map(function (k) { return k + ' | ' + String(b.m[k] || '').trim(); }).join('\n');
+        var payload = { token: st.token, client_id: m.c.id, date: b.date, titre: b.titre, reponses: JSON.stringify(b.r), poids: String(b.m.poids || '').trim(), taille: String(b.m.taille || '').trim(), photos: String(b.m.photos || '').trim(), tests: tests, regularite: String(b.reg || '').trim() };
+        m.bilans[b.date] = { date: b.date, titre: b.titre, reponses: payload.reponses, poids: payload.poids, taille: payload.taille, photos: payload.photos, tests: tests, regularite: payload.regularite };
+        st.cmpSaga = b.saga; st.view = 'bilans'; window.scrollTo(0, 0); render(); toast('Bilan enregistré');
         ecrire('coach.saveBilan', payload); break;
       case 'savecue':
         var cue = document.getElementById('cue').value.trim(), e = exById(m, st.adj.exId), nx = S.prochainSimilaire(m, e);

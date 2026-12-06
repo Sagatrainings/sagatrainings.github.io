@@ -395,17 +395,45 @@
   function ligneSemaine(sc) {
     return '<a href="#" data-act="week" data-v="' + sc.n + '" class="card" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border-radius:12px"><span class="oswald" style="width:54px">SEM ' + (((sc.n - 1) % 16) + 1) + '</span><span class="muted" style="flex:1;font-size:12px">' + S.plage(sc.lundi, S.addDays(sc.lundi, 6)) + '</span><span style="font-size:13px;font-weight:700;color:' + (sc.faites === sc.seances && sc.seances ? '#fff' : 'var(--grey)') + '">' + sc.faites + '/' + sc.seances + '</span>' + ic('chev', 18, 'var(--grey)') + '</a>';
   }
-  function ligneBilan(b) {
+  function lienSur(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
+  function ligneBilan(b, idx, liste) {
     var r = b.rec, open = r && !!(st.bOpen || {})[b.iso];
     var dot = r ? '<span class="okdot">' + ic('check', 11, '#fff', 3.5) + '</span>' : '<span class="okdot" style="background:transparent;border:2px solid var(--edge)"></span>';
     var tete = dot + '<span style="flex:1;font-size:13px;font-weight:600">' + b.t + '</span><span class="muted" style="font-size:12px">' + S.dateCourte(b.d) + '</span>';
     if (!r) return '<div class="row" style="gap:10px;padding:9px 0;border-top:1px solid var(--line);opacity:.45">' + tete + '</div>';
-    var obj = String(r.objectifs || '').split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean);
-    var tests = S.lignes(r.tests);
-    var detail = open ? '<div class="col" style="gap:10px;padding:4px 0 12px 30px;animation:fadein .25s ease">' +
-      (obj.length ? '<div class="col" style="gap:5px"><span class="over" style="font-size:10px">Tes objectifs</span>' + obj.map(function (o) { return '<span style="font-size:13px;display:flex;gap:8px"><span style="width:6px;height:6px;margin-top:7px;background:var(--red);border-radius:1px;flex-shrink:0"></span>' + E(o) + '</span>'; }).join('') + '</div>' : '') +
-      (tests.length ? '<div class="col" style="gap:5px"><span class="over" style="font-size:10px">Tes tests</span>' + tests.map(function (x) { return '<div class="between" style="font-size:13px"><span class="soft">' + E(x[0]) + '</span><b>' + E(x[1] || '') + '</b></div>'; }).join('') + '</div>' : '') +
-      (r.mot ? bulle(E(r.mot)) : '') + '</div>' : '';
+    var detail = '';
+    if (open) {
+      var faits = (liste || [b]).slice(0, idx + 1).filter(function (x) { return x.rec; }).map(function (x) { return S.lireBilan(x.rec); });
+      var cur = faits[faits.length - 1], noms = ['Départ', 'Mi', 'Final'];
+      var etapes = (liste || [b]).slice(0, idx + 1).filter(function (x) { return x.rec; }).map(function (x) { return noms[(liste || [b]).indexOf(x)] || ''; });
+      var ress = S.COMMUNS.map(function (k) {
+        var q = S.QBILAN.depart.filter(function (x) { return x.k === k; })[0];
+        var vals = faits.map(function (f, i) { return { e: etapes[i], n: f.r[k] && f.r[k].n }; }).filter(function (x) { return x.n; });
+        if (!vals.length) return '';
+        return '<div class="between" style="border-top:1px solid var(--line);padding-top:9px"><span style="font-size:13px;font-weight:600">' + q.c + '</span><span class="row" style="gap:4px">' + vals.map(function (v, i) {
+          var last = i === vals.length - 1;
+          return '<span class="col" style="align-items:center;gap:2px"><span class="oswald" style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;' + (last ? 'background:var(--red)' : 'background:var(--line);color:var(--soft)') + '">' + v.n + '</span><span class="muted" style="font-size:9px">' + v.e + '</span></span>';
+        }).join('<span style="color:var(--slate);font-size:11px;margin-bottom:12px">›</span>') + '</span></div>';
+      }).join('');
+      var tests = ['Squat', 'Bench', 'Deadlift', '2 km rameur'].map(function (k) {
+        var vals = faits.map(function (f) { return f.m[k]; }).filter(Boolean);
+        if (!vals.length) return '';
+        return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:600">' + k + '</span><span>' + (vals.length > 1 ? '<span class="muted">' + E(vals[0]) + '</span> <span style="color:var(--slate)">→</span> ' : '') + '<b>' + E(vals[vals.length - 1]) + '</b></span></div>';
+      }).join('');
+      var ty = S.typeBilan(cur.titre), obj = cur.r.objectif && cur.r.objectif.t, proch = cur.r.prochain && cur.r.prochain.t;
+      var suite = [obj ? (ty === 'final' ? 'Objectif atteint ? ' : ty === 'mi' ? 'Ton objectif : ' : 'Ton objectif : ') + obj : '', proch ? 'Ton prochain objectif : ' + proch : ''].filter(Boolean);
+      var ph = lienSur(cur.m.photos);
+      var mes = [['taille', 'Tour de taille', 'cm'], ['poids', 'Poids', 'kg']].map(function (x) {
+        var vals = faits.map(function (f) { return f.m[x[0]]; }).filter(Boolean);
+        return vals.length ? '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span class="soft">' + x[1] + '</span><span>' + (vals.length > 1 ? '<span class="muted">' + E(vals[0]) + '</span> → ' : '') + '<b>' + E(vals[vals.length - 1]) + '</b> ' + x[2] + '</span></div>' : '';
+      }).join('');
+      detail = '<div class="col" style="gap:12px;padding:4px 0 14px;animation:fadein .25s ease">' +
+        (ress ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton ressenti</span>' + ress + '</div>' : '') +
+        (tests ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes tests</span>' + tests + '</div>' : '') +
+        (suite.length ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">La suite</span>' + suite.map(function (o) { return '<span style="font-size:13px;display:flex;gap:8px;line-height:1.45"><span style="width:6px;height:6px;margin-top:7px;background:var(--red);border-radius:1px;flex-shrink:0"></span>' + E(o) + '</span>'; }).join('') + '</div>' : '') +
+        (ph ? '<a href="' + E(ph) + '" target="_blank" rel="noopener" class="btn ghost" style="height:44px;font-size:13px">' + ic('video', 18) + 'Voir tes photos</a>' : '') +
+        (mes ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes mesures</span>' + mes + '</div>' : '') + '</div>';
+    }
     return '<div style="border-top:1px solid var(--line)"><button data-act="bopen" data-v="' + b.iso + '" aria-expanded="' + open + '" class="row" style="gap:10px;padding:9px 0;width:100%;background:none;border:none;color:#fff;text-align:left;min-height:44px">' + tete +
       '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 18, 'var(--grey)') + '</span></button>' + detail + '</div>';
   }
