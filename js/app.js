@@ -128,6 +128,7 @@
     st.anim = null;
     if (v === 'bravo') setTimeout(function () { var b = document.getElementById('bbar'); if (b && st.bravo) b.style.width = st.bravo.apres.toFixed(1) + '%'; }, 60);
     histo();
+    if (tuto) tutoAfficher(); else tutoVerifier();
   }
 
   var histo = S.historique({
@@ -528,6 +529,85 @@
       camembert3(ok, totR - ok - ko, totR, '#3DBE7A', '#1C4634', 104, 'Nutrition') + '</div>' +
       (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habs + '</div>' : '') + '</div>' +
       '<button class="btn" data-act="bsend"' + (dr.ressenti ? '' : ' disabled') + '>ENVOYER À GEOFFREY</button></main>';
+  }
+
+  /* Bulles de tuto : à la première ouverture de chaque écran, Geoffrey explique chaque zone, de haut en bas. */
+  function tutoEtapes(v) {
+    var m = st.m, main = root.querySelector('main');
+    if (!main) return [];
+    function q(s) { return main.querySelector(s); }
+    function qa(s) { return Array.prototype.slice.call(main.querySelectorAll(s)); }
+    function carte(el) { return el ? el.closest('.card') : null; }
+    var ecarts = Math.round(7 * m.nRepas * 0.2);
+    if (v === 'accueil') return [
+      [main.firstElementChild, 'Ici, où tu en es : ta saga dure 16 semaines, avec 3 bilans ensemble.'],
+      [q('.dayitem'), 'Ici, ta séance du jour. Appuie dessus pour l’ouvrir.'],
+      [q('.mtile') && q('.mtile').parentElement, 'Ici, tes repas. <b>1 appui</b> : repas respecté. <b>2 appuis</b> : un écart. Pour valider ta semaine, tu as droit à <b>' + ecarts + ' écarts</b> maximum.'],
+      [q('.htile') && q('.htile').parentElement, 'Ici, tes habitudes : à cocher tous les jours.'],
+      [carte(q('.bar')), 'Ici, ta progression : chaque semaine réussie fait avancer ta barre vers le chapitre suivant.'],
+      [root.querySelector('.nav'), 'En bas, tout le reste : ta semaine, ton suivi et ton historique.']
+    ];
+    if (v === 'planning') return [
+      [qa('.card'), 'Chaque dimanche, place et verrouille tes jours de sport. Le meilleur moyen de t’y tenir, c’est de te donner rendez-vous à toi-même : prends le temps de bien les choisir.'],
+      [q('[data-act=lock]'), 'Tes jours sont choisis ? Verrouille ta semaine : c’est ton engagement.']
+    ];
+    if (v === 'semaine') {
+      var ex = q('[data-act=note]'), wk = q('[data-act=workout]');
+      return [
+        [q('.week7') && q('.week7').parentElement, 'En haut, ta semaine : les jours de tes séances sont marqués, aujourd’hui est encadré.'],
+        [carte(ex || wk), 'Ici, ta séance du jour. Au début, tu vas avoir plein de questions : c’est normal.'],
+        [ex, 'Tu ne connais pas un exercice ? Appuie dessus pour voir comment le faire.'],
+        [wk, 'Les workouts chronométrés s’ouvrent ici, avec le minuteur. À la fin, pense à valider ta séance en bas.']
+      ];
+    }
+    if (v === 'nutrition') return [
+      [carte(q('.grid8')), 'Ici, ta nutrition et tes habitudes de la semaine. Tu as oublié un jour ? Tu peux le corriger ici.'],
+      [qa('.card').filter(function (c) { return /bilan de la semaine/i.test(c.textContent); })[0], 'Pense à faire ton bilan en fin de semaine : il s’ouvre le samedi.'],
+      [carte(q('[data-act=meal]')), 'Ton plan alimentaire : ce sont des recommandations, pas des règles gravées. On les ajuste ensemble au fil des semaines.'],
+      [carte(q('[data-act=habopen]')), 'Tes habitudes et leurs objectifs : tu peux les modifier ici.']
+    ];
+    if (v === 'historique') {
+      var semaines = qa('[data-act=week]').filter(function (a) { return !a.closest('.card .card') && a.parentElement && a.parentElement.parentElement === main; });
+      return [
+        [main.children[1], 'Ton parcours en un coup d’œil : tes sagas, tes chapitres et toutes tes séances.'],
+        [carte(q('.okdot')), 'Tes bilans avec moi : appuie sur un bilan fait pour revoir tes notes et tes progrès.'],
+        [semaines.length ? semaines : null, 'Ici, tes semaines passées. Appuie sur une semaine pour revoir ce que tu as fait.'],
+        [carte(q('[data-act=sagaopen]')), 'Quand une saga est terminée, elle se range ici.']
+      ];
+    }
+    return [];
+  }
+  var tuto = null, tutoEl = null;
+  function tutoVus() { try { return JSON.parse(localStorage.getItem('sagaTuto:' + st.m.c.id) || '{}'); } catch (e) { return st.tutoMem || (st.tutoMem = {}); } }
+  function tutoMarquer(v) { var o = tutoVus(); o[v] = 1; try { localStorage.setItem('sagaTuto:' + st.m.c.id, JSON.stringify(o)); } catch (e) { st.tutoMem = o; } }
+  function tutoVerifier() {
+    var v = st.view;
+    if (tuto || st.sheet || !st.m || tutoVus()[v]) return;
+    var etapes = tutoEtapes(v).filter(function (x) { return x[0] && (!Array.isArray(x[0]) || x[0].length); });
+    if (!etapes.length) return;
+    tuto = { v: v, i: 0, etapes: etapes };
+    setTimeout(tutoAfficher, 350);
+  }
+  function tutoFin() {
+    if (tuto) tutoMarquer(tuto.v);
+    tuto = null; if (tutoEl) { tutoEl.remove(); tutoEl = null; }
+  }
+  function tutoAfficher() {
+    if (!tuto) return;
+    if (st.view !== tuto.v) { tuto = null; if (tutoEl) { tutoEl.remove(); tutoEl = null; } return; }
+    var e = tuto.etapes[tuto.i], els = Array.isArray(e[0]) ? e[0] : [e[0]];
+    if (!els[0] || !document.body.contains(els[0])) { tuto.etapes = tutoEtapes(tuto.v).filter(function (x) { return x[0]; }); e = tuto.etapes[tuto.i]; if (!e) return tutoFin(); els = Array.isArray(e[0]) ? e[0] : [e[0]]; }
+    els[0].scrollIntoView({ block: 'center' });
+    setTimeout(function () {
+      if (!tuto) return;
+      var r = els.map(function (x) { return x.getBoundingClientRect(); }).reduce(function (a, b) { return { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }; });
+      var H = window.innerHeight, pad = 6, n = tuto.etapes.length, k = tuto.i + 1;
+      var dessous = H - r.bottom > 190 || r.top < 190;
+      if (!tutoEl) { tutoEl = document.createElement('div'); tutoEl.className = 'tz'; document.body.appendChild(tutoEl); tutoEl.addEventListener('click', function () { if (!tuto) return; tuto.i++; if (tuto.i >= tuto.etapes.length) tutoFin(); else tutoAfficher(); }); }
+      tutoEl.innerHTML = '<div class="tring" style="left:' + (r.left - pad) + 'px;top:' + (r.top - pad) + 'px;width:' + (r.right - r.left + 2 * pad) + 'px;height:' + (r.bottom - r.top + 2 * pad) + 'px"></div>' +
+        '<div class="tbub" style="' + (dessous ? 'top:' + Math.min(H - 170, r.bottom + 22) : 'bottom:' + Math.min(H - 170, H - r.top + 22)) + 'px">' + avatar(40) +
+        '<div class="b"><span>' + e[1] + '</span><div class="between"><span class="muted" style="font-size:11px;color:#5A6070;font-weight:600">' + k + ' / ' + n + '</span><span class="tnext">' + (k < n ? 'Suivant' : 'C’est parti') + '</span></div></div></div>';
+    }, 260);
   }
 
   /* Séance validée : écran sobre, séances de la semaine et chapitre qui avance */
