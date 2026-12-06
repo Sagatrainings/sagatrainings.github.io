@@ -601,7 +601,9 @@
     setTimeout(function () {
       if (!tuto) return;
       var r = els.map(function (x) { return x.getBoundingClientRect(); }).reduce(function (a, b) { return { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }; });
-      var H = window.innerHeight, pad = 6, n = tuto.etapes.length, k = tuto.i + 1;
+      var H = window.innerHeight, W = window.innerWidth, pad = 6, n = tuto.etapes.length, k = tuto.i + 1;
+      // le cadre reste toujours visible dans l'écran (barre d'onglets collée en bas, éléments plus hauts que l'écran)
+      r = { left: Math.max(pad + 3, r.left), right: Math.min(W - pad - 3, r.right), top: Math.max(pad + 3, r.top), bottom: Math.min(H - pad - 3, r.bottom) };
       var dessous = H - r.bottom > 190 || r.top < 190;
       if (!tutoEl) { tutoEl = document.createElement('div'); tutoEl.className = 'tz'; document.body.appendChild(tutoEl); tutoEl.addEventListener('click', function () { if (!tuto) return; tuto.i++; if (tuto.i >= tuto.etapes.length) tutoFin(); else tutoAfficher(); }); }
       tutoEl.innerHTML = '<div class="tring" style="left:' + (r.left - pad) + 'px;top:' + (r.top - pad) + 'px;width:' + (r.right - r.left + 2 * pad) + 'px;height:' + (r.bottom - r.top + 2 * pad) + 'px"></div>' +
