@@ -497,7 +497,7 @@
     }).join('');
     return '<main class="screen">' + backLink('Ton histoire', 'go', 'historique') +
       '<div class="col"><span class="over">Saga ' + Math.ceil(n / 16) + ' · semaine ' + (((n - 1) % 16) + 1) + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
-      '<div class="card" style="gap:16px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div class="card" style="gap:16px"><div style="display:grid;grid-template-columns:' + (m.sansRepas ? '1fr' : '1fr 1fr') + ';gap:10px">' +
       camembert(sc.entrainement, 'var(--red)', 104, 'Séances', sc.faites + '/' + sc.seances) +
       (m.sansRepas ? '' : camembert(sc.totalRepas ? sc.okRepas / sc.totalRepas : 0, '#3DBE7A', 104, 'Nutrition', sc.okRepas + '/' + sc.totalRepas + ' repas')) + '</div>' +
       (habPies ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habPies + '</div>' : '') + '</div>' +
@@ -533,7 +533,7 @@
       '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">Un mot sur ta semaine (facultatif)<textarea class="field" id="bmot" rows="2">' + E(dr.mot || '') + '</textarea></label></div>' +
       '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between"><span class="col"><span class="soft" style="font-size:12px;font-weight:600">Ton poids (facultatif)</span><span class="row muted" style="font-size:11px;gap:5px">' + ic('lock', 13, 'var(--grey)') + 'Visible par Geoffrey seulement</span></span>' +
       '<span class="row" style="gap:6px"><input class="field" id="bpoids" inputmode="decimal" placeholder="—" value="' + E(dr.poids || '') + '" style="width:84px;height:48px;font-size:18px;font-weight:700"><span class="soft" style="font-size:13px">kg</span></span></div>' +
-      '<div class="card" style="gap:16px"><span class="h3">Ta semaine</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div class="card" style="gap:16px"><span class="h3">Ta semaine</span><div style="display:grid;grid-template-columns:' + (m.sansRepas ? '1fr' : '1fr 1fr') + ';gap:10px">' +
       camembert3(faites, ss.length - faites, ss.length, 'var(--red)', '#4A1C26', 104, 'Séances') +
       (m.sansRepas ? '' : camembert3(ok, totR - ok - ko, totR, '#3DBE7A', '#1C4634', 104, 'Nutrition')) + '</div>' +
       (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habs + '</div>' : '') + '</div>' +
