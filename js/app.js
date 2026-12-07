@@ -200,7 +200,7 @@
     var courts = S.repasCourts(m);
     var repas = m.repasNoms.map(function (nom, i) {
       var k = iso + '#' + (i + 1), v = m.repas[k] || '';
-      return '<button data-act="cycle" data-id="' + k + '" style="' + (m.nRepas >= 5 ? 'font-size:11px' : '') + '" class="mtile ' + (v === 'ok' ? 'ok' : v === 'ecart' ? 'ko' : '') + '" aria-label="' + E(nom) + '">' + (v === 'ok' ? ic('check', 18, '#fff', 3) : '') + '<span>' + E(courts[i]) + '</span></button>';
+      return '<button data-act="cycle" data-id="' + k + '" style="' + (m.nRepas >= 5 ? 'font-size:11px' : '') + '" class="mtile ' + (v === 'ok' ? 'ok' : v === 'ecart' ? 'ko' : '') + (st.anim === k ? ' pop' : '') + '" aria-label="' + E(nom) + '">' + (v === 'ok' ? ic('check', 18, '#fff', 3) : '') + '<span>' + E(courts[i]) + '</span></button>';
     }).join('');
     var habs = m.habActives.map(function (h) {
       var on = !!m.hab[iso + '#' + h.n];
@@ -763,7 +763,7 @@
       case 'popen': st.open['p' + id] = !st.open['p' + id]; render(); break;
       case 'cycle':
         var cv = m.repas[id] || '', nx = cv === '' ? 'ok' : cv === 'ok' ? 'ecart' : '';
-        m.repas[id] = nx; render();
+        m.repas[id] = nx; st.anim = id; render();
         save('client.setRepas', { date: id.split('#')[0], repas: id.split('#')[1], statut: nx }); break;
       case 'habd':
         var hk = id; m.hab[hk] = !m.hab[hk]; render();
