@@ -213,7 +213,7 @@
       (st.bulleAccueil && !st.bulleFermee ? bulle(E(st.bulleAccueil), 'closebulle') : '') +
       '<div class="card" style="padding:0;gap:0;overflow:hidden;border-radius:20px">' + jour +
       '<div class="col" style="gap:14px;padding:14px">' +
-      '<div style="display:grid;grid-template-columns:repeat(' + m.nRepas + ',minmax(0,1fr));gap:6px">' + repas + '</div>' +
+      (m.nRepas ? '<div style="display:grid;grid-template-columns:repeat(' + m.nRepas + ',minmax(0,1fr));gap:6px">' + repas + '</div>' : '') +
       (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',minmax(0,1fr));gap:6px">' + habs + '</div>' : '') +
       '</div></div>' +
       '<div class="card" style="border-radius:20px;gap:10px"><div class="row" style="gap:14px"><span class="oswald" style="font-size:56px;line-height:1;font-weight:700">' + p.chapitre + '</span>' +
@@ -392,11 +392,11 @@
     }).join('');
     var habs = m.habActives.map(function (h) { return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:700">' + E(h.label) + '</span><span class="soft">' + E(h.objectif) + '</span></div>'; }).join('');
     return '<main class="screen"><div class="col"><span class="over">Semaine ' + (((cur - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Suivi</span></div>' +
-      '<div class="card" style="gap:8px;padding:14px 12px"><div class="grid8">' + head + rows + (hrows ? '<span class="gsep"></span>' + hrows : '') + '</div></div>' +
+      '<div class="card" style="gap:8px;padding:14px 12px"><div class="grid8">' + head + rows + (hrows ? (rows ? '<span class="gsep"></span>' : '') + hrows : '') + '</div></div>' +
       (m.bilansSem[cur] ? '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">Envoyé à Geoffrey</span></span><span class="okdot" style="width:26px;height:26px">' + ic('check', 14, '#fff', 3) + '</span></div>'
         : S.bilanOuvert(m, t) ? '<a href="#" data-act="bilan" data-v="nutrition" class="card" style="background:var(--red);flex-direction:row;justify-content:space-between;align-items:center"><span class="col"><span class="over" style="color:#fff">À faire ce week-end</span><span class="oswald" style="font-size:19px">TON BILAN DE LA SEMAINE</span></span>' + ic('chev', 24, '#fff', 2.2) + '</a>'
         : '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700;color:var(--soft)">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">S\'ouvre samedi</span></span>' + ic('lock', 18, 'var(--grey)') + '</div>') +
-      '<div class="card" style="gap:0;padding-bottom:4px"><span class="h3" style="padding-bottom:8px">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>' +
+      (m.sansRepas ? '' : '<div class="card" style="gap:0;padding-bottom:4px"><span class="h3" style="padding-bottom:8px">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>') +
       '<div class="card" style="gap:8px"><div class="between"><span class="h3">Tes habitudes</span><a href="#" data-act="habopen" class="soft" style="font-size:12px;text-decoration:underline">Modifier</a></div>' + (habs || '<span class="muted" style="font-size:13px">Aucune habitude pour l\'instant.</span>') + '</div></main>';
   }
 
@@ -499,7 +499,7 @@
       '<div class="col"><span class="over">Saga ' + Math.ceil(n / 16) + ' · semaine ' + (((n - 1) % 16) + 1) + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
       '<div class="card" style="gap:16px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
       camembert(sc.entrainement, 'var(--red)', 104, 'Séances', sc.faites + '/' + sc.seances) +
-      camembert(sc.totalRepas ? sc.okRepas / sc.totalRepas : 0, '#3DBE7A', 104, 'Nutrition', sc.okRepas + '/' + sc.totalRepas + ' repas') + '</div>' +
+      (m.sansRepas ? '' : camembert(sc.totalRepas ? sc.okRepas / sc.totalRepas : 0, '#3DBE7A', 104, 'Nutrition', sc.okRepas + '/' + sc.totalRepas + ' repas')) + '</div>' +
       (habPies ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habPies + '</div>' : '') + '</div>' +
       (ss || '<div class="empty">Aucune séance cette semaine-là.</div>') + '</main>';
   }
@@ -535,7 +535,7 @@
       '<span class="row" style="gap:6px"><input class="field" id="bpoids" inputmode="decimal" placeholder="—" value="' + E(dr.poids || '') + '" style="width:84px;height:48px;font-size:18px;font-weight:700"><span class="soft" style="font-size:13px">kg</span></span></div>' +
       '<div class="card" style="gap:16px"><span class="h3">Ta semaine</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
       camembert3(faites, ss.length - faites, ss.length, 'var(--red)', '#4A1C26', 104, 'Séances') +
-      camembert3(ok, totR - ok - ko, totR, '#3DBE7A', '#1C4634', 104, 'Nutrition') + '</div>' +
+      (m.sansRepas ? '' : camembert3(ok, totR - ok - ko, totR, '#3DBE7A', '#1C4634', 104, 'Nutrition')) + '</div>' +
       (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habs + '</div>' : '') + '</div>' +
       '<button class="btn" data-act="bsend"' + (dr.ressenti ? '' : ' disabled') + '>ENVOYER À GEOFFREY</button></main>';
   }

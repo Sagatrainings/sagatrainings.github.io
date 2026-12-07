@@ -62,7 +62,7 @@
     var retard = S.enRetard(m, t).filter(function (s) { return +s.semaine >= cur - 1; });
     if (retard.length) out.push(['Entraînement', retard.length + ' séance' + (retard.length > 1 ? 's' : '') + ' en retard']);
     var sc = S.scoreSemaine(m, cur, t);
-    if (sc.ecarts > sc.autorises) out.push(['Alimentation', sc.ecarts + ' écarts sur ' + sc.autorises]);
+    if (!m.sansRepas && sc.ecarts > sc.autorises) out.push(['Alimentation', sc.ecarts + ' écarts sur ' + sc.autorises]);
     var ref = sc.possibles ? sc : (cur > 1 ? S.scoreSemaine(m, cur - 1, t) : null);
     if (ref && ref.possibles && ref.habitudes < 0.8) out.push(['Habitudes', Math.round(ref.habitudes * 100) + ' % ' + (ref === sc ? 'cette semaine' : 'la semaine dernière')]);
     return out;
@@ -330,7 +330,7 @@
     }).join('');
     var sc = S.scoreSemaine(m, st.wk, t);
     var sum = '<div class="card" style="flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;font-size:12px;color:var(--soft)">' +
-      '<span>Entraînement <b style="color:#fff">' + sc.faites + '/' + sc.seances + '</b></span><span>Alimentation <b style="color:#fff">' + (sc.joursComptes ? sc.ecarts + ' écarts sur ' + sc.autorises : '–') + '</b></span><span>Habitudes <b style="color:#fff">' + (sc.possibles ? Math.round(sc.habitudes * 100) + ' %' : '–') + '</b></span></div>';
+      '<span>Entraînement <b style="color:#fff">' + sc.faites + '/' + sc.seances + '</b></span>' + (m.sansRepas ? '' : '<span>Alimentation <b style="color:#fff">' + (sc.joursComptes ? sc.ecarts + ' écarts sur ' + sc.autorises : '–') + '</b></span>') + '<span>Habitudes <b style="color:#fff">' + (sc.possibles ? Math.round(sc.habitudes * 100) + ' %' : '–') + '</b></span></div>';
     var bs = m.bilansSem[st.wk];
     if (bs) sum += '<div class="card" style="gap:6px;padding:12px 14px"><div class="between"><span class="over" style="font-size:10px">Son bilan de la semaine</span><span class="oswald" style="font-size:18px">' + E(bs.ressenti) + '/5</span></div>' +
       (bs.mot ? '<span style="font-size:13px;line-height:1.45">« ' + E(bs.mot) + ' »</span>' : '') + (bs.poids ? '<span class="soft" style="font-size:12px">Poids : ' + E(bs.poids) + ' kg</span>' : '') + '</div>';

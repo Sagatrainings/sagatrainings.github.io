@@ -73,8 +73,10 @@
   S.model = function (d) {
     var m = { raw: d, c: d.client };
     m.debut = S.parse(d.client.date_debut);
-    m.nRepas = Math.min(5, Math.max(2, parseInt(d.client.repas_par_jour, 10) || 3));
-    m.repasNoms = S.REPAS_NOMS[m.nRepas];
+    // repas_par_jour = 0 : pas de suivi des repas (ni cases, ni plan alimentaire, ni note d'alimentation).
+    m.nRepas = String(d.client.repas_par_jour).trim() === '0' ? 0 : Math.min(5, Math.max(2, parseInt(d.client.repas_par_jour, 10) || 3));
+    m.sansRepas = m.nRepas === 0;
+    m.repasNoms = m.sansRepas ? [] : S.REPAS_NOMS[m.nRepas];
     m.habitudes = (d.client.habitudes || []).map(function (h, i) { return { n: i + 1, label: h.label || '', objectif: h.objectif || '' }; });
     m.habActives = m.habitudes.filter(function (h) { return h.label; });
     m.exos = {}; d.exercices.forEach(function (e) { (m.exos[e.seance_id] = m.exos[e.seance_id] || []).push(e); });
@@ -132,7 +134,7 @@
     }
     var hab = possibles ? coches / possibles : 0;
     var finie = today >= fin;
-    var xp = ent * 60 + (jours ? alim * 25 * (jours / 7) : 0) + hab * 15 * (jours / 7);
+    var xp = m.sansRepas ? ent * 80 + hab * 20 * (jours / 7) : ent * 60 + (jours ? alim * 25 * (jours / 7) : 0) + hab * 15 * (jours / 7);
     if (!ss.length && finie && !jours) xp = 0;
     return {
       n: n, lundi: lun, seances: ss.length, faites: faites, entrainement: ent,
