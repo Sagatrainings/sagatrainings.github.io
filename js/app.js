@@ -192,7 +192,7 @@
       var d = S.datePrevue(m, s);
       if (d && S.iso(d) === iso && !S.faite(m, s)) items.push([(items.length ? 'Ensuite' : 'Aujourd\'hui') + ' · ' + (s.avec_coach === 'oui' ? 'avec le coach' : 'en autonomie'), String(s.nom).toUpperCase(), 'seance', s.id]);
     });
-    var retard = S.enRetard(m, t).filter(function (s) { return +s.semaine >= cur - 1; });
+    var retard = S.enRetard(m, t);
     if (retard.length === 1) items.push(['À rattraper', String(retard[0].nom).toUpperCase(), 'seance', retard[0].id]);
     else if (retard.length > 1) items.push(['À rattraper', retard.length + ' SÉANCES', 'go', 'semaine']);
     var jour = items.length ? items.map(function (x, i) { return itemJour(i, x[0], x[1], x[2], x[3]); }).join('')
@@ -231,7 +231,6 @@
   function vSemaine() {
     var m = st.m, t = S.today(), cur = S.semaineCourante(m, t);
     var lun = S.lundi(m, cur), ss = S.seancesSemaine(m, cur);
-    var retard = S.enRetard(m, t).filter(function (s) { return +s.semaine === cur - 1; });
     var p = S.progression(m, t);
     var days = '';
     for (var i = 0; i < 7; i++) {
@@ -243,8 +242,8 @@
     }
     var locked = ss.length && ss.every(function (s) { return m.plan[s.id] && m.plan[s.id].verrouille === 'oui'; });
     var lockLine = ss.length ? '<div class="row muted" style="font-size:11px">' + ic('lock', 14) + '<span>' + (locked ? 'Planning verrouillé · ' : 'Planning pas encore verrouillé · ') + '</span><a href="#" data-act="plan" data-v="' + cur + '" class="soft" style="text-decoration:underline">' + (locked ? 'modifier' : 'placer mes séances') + '</a></div>' : '';
-    var list = retard.map(function (s) { return carteSeance(s, true); }).join('') + S.parDate(m, ss).map(function (s) { return carteSeance(s, false); }).join('');
-    if (!ss.length && !retard.length) list = '<div class="empty">Pas encore de séances programmées cette semaine. Ton coach les prépare.</div>';
+    var list = S.parDate(m, ss).map(function (s) { return carteSeance(s, false); }).join('');
+    if (!ss.length) list = '<div class="empty">Pas encore de séances programmées cette semaine. Ton coach les prépare.</div>';
     return '<main class="screen"><div class="col"><span class="over">Saga ' + p.saga + ' · semaine ' + p.semaineSaga + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
       '<div class="col" style="gap:6px"><div class="week7">' + days + '</div>' + lockLine + '</div>' + list + '</main>';
   }

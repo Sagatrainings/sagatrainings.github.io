@@ -59,7 +59,7 @@
   function alertes(m) {
     var t = S.today(), cur = S.semaineCourante(m, t), out = [];
     if (S.daysBetween(m.debut, t) < 0) return out;
-    var retard = S.enRetard(m, t).filter(function (s) { return +s.semaine >= cur - 1; });
+    var retard = S.enRetard(m, t);
     if (retard.length) out.push(['Entraînement', retard.length + ' séance' + (retard.length > 1 ? 's' : '') + ' en retard']);
     var sc = S.scoreSemaine(m, cur, t);
     if (!m.sansRepas && sc.ecarts > sc.autorises) out.push(['Alimentation', sc.ecarts + ' écarts sur ' + sc.autorises]);

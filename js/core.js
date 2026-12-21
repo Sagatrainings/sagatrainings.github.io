@@ -178,11 +178,13 @@
     return 'miss';
   };
 
-  /* Séances en retard : prévues avant aujourd'hui, non faites, rattrapables jusqu'au dimanche suivant. */
+  /* Séances en retard : prévues avant aujourd'hui, non faites, rattrapables jusqu'au dimanche de la même semaine.
+     Une nouvelle semaine efface les séances non faites de la semaine d'avant (abandonnées). */
   S.enRetard = function (m, today) {
     today = today || S.today();
+    var cur = S.semaineDe(m, today);
     return m.seances.filter(function (s) {
-      if (S.faite(m, s)) return false;
+      if (+s.semaine !== cur || S.faite(m, s)) return false;
       var d = S.datePrevue(m, s);
       var finSemaine = S.addDays(S.lundi(m, +s.semaine), 7);
       var ref = d || finSemaine;
