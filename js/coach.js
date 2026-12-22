@@ -3,7 +3,7 @@
   'use strict';
   var S = window.Saga, E = S.esc;
   var root = document.getElementById('app');
-  var st = { token: null, clients: [], view: 'liste', tab: 'clients', cid: null, wk: null, day: null, ex: null, adj: null };
+  var st = { token: null, clients: [], view: 'liste', tab: 'clients', ct: null, pid: null, cid: null, wk: null, day: null, ex: null, adj: null };
   try { st.token = localStorage.getItem('saga_coach'); } catch (e) {}
 
   var I = {
@@ -34,7 +34,19 @@
 
   function lireCache() { try { return JSON.parse(localStorage.getItem('saga_coach_cache') || 'null'); } catch (e) { return null; } }
   function appliquer(list) { st.clients = list.map(function (d) { var m = S.model(d); m.p = S.progression(m); return m; }); }
+  /* Contacts (prospects, leads) : chargés à part, pour ne pas dépendre de la version du script. */
+  function loadContacts() {
+    if (!st.ct) { try { st.ct = JSON.parse(localStorage.getItem('saga_coach_ct') || 'null'); } catch (e) {} }
+    return S.api('coach.contacts', { token: st.token }).then(function (d) {
+      try { localStorage.setItem('saga_coach_ct', JSON.stringify(d)); } catch (e) {}
+      if ((st.pending || 0) > 0) return;
+      var a = document.activeElement;
+      if (st.ct && a && /INPUT|TEXTAREA/.test(a.tagName)) return;
+      st.ct = d; st.ctErr = null; render();
+    }).catch(function (e) { st.ctErr = String(e.message || e); if (!st.ct) render(); });
+  }
   function load(silent) {
+    loadContacts();
     var premier = !st.clients.length;
     if (!silent) {
       var c = lireCache();
@@ -158,7 +170,7 @@
       var n = S.daysBetween(t, b.when);
       return '<a href="#" data-act="open" data-id="' + E(b.m.c.id) + '" class="card" style="flex-direction:row;align-items:center;padding:10px 12px;gap:12px;min-height:48px;border:2px solid ' + (n <= 14 ? 'var(--red)' : 'transparent') + '">' +
         '<span class="col" style="width:44px;align-items:center;flex-shrink:0"><span class="h1" style="font-size:20px;line-height:1">' + b.when.getDate() + '</span><span style="font-size:10px;color:var(--soft);text-transform:uppercase;letter-spacing:1px">' + MOISC[b.when.getMonth()] + '</span></span>' +
-        '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:14px;font-weight:700">' + E(b.m.c.prenom) + '</span><span style="font-size:12px;color:var(--soft)">' + b.k + '</span></span>' +
+        '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:14px;font-weight:700">' + E(nomComplet(b.m.c)) + '</span><span style="font-size:12px;color:var(--soft)">' + b.k + '</span></span>' +
         '<span style="font-size:11px;color:var(--soft);white-space:nowrap">' + dans(n) + '</span></a>';
     }).join('') || '<div class="empty">Aucun bilan à venir.</div>';
     return '<span class="h3" style="font-size:17px">PROCHAINS BILANS</span><div class="col" style="gap:6px">' + up + '</div>' +
@@ -178,6 +190,9 @@
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
     if (st.view === 'bilan') root.innerHTML = vBilan();
+    else if (st.view === 'contact') root.innerHTML = vContact();
+    else if (st.view === 'cform') root.innerHTML = vContactForm();
+    else if (st.view === 'bsante') root.innerHTML = vBilanSante();
     else if (st.view === 'bilans') root.innerHTML = vBilans();
     else if (st.view === 'fiche') {
       root.innerHTML = vFiche() + (st.adj ? vAdj() : '');
@@ -189,12 +204,12 @@
   }
 
   var histo = S.historique({
-    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.adj ? st.adj.msgId : '') + '|' + (st.view === 'bilan' && st.bd ? st.bd.date : '') + (st.view === 'bilans' ? st.cmpSaga : ''); },
-    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, adj: st.adj, bd: st.bd, cmpSaga: st.cmpSaga }; },
+    key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.pid || '') + '|' + (st.adj ? st.adj.msgId : '') + '|' + (st.view === 'bilan' && st.bd ? st.bd.date : '') + (st.view === 'bilans' ? st.cmpSaga : ''); },
+    snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, pid: st.pid, adj: st.adj, bd: st.bd, cmpSaga: st.cmpSaga, cf: st.cf, bs: st.bs }; },
     restore: function (s) {
       if (s.view !== st.view || s.cid !== st.cid) window.scrollTo(0, 0);
       if (s.view === 'fiche' && s.cid !== st.cid) { st.wk = null; st.day = null; st.ex = null; }
-      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.adj = s.adj; if (s.bd) st.bd = s.bd; if (s.cmpSaga) st.cmpSaga = s.cmpSaga;
+      st.view = s.view; st.tab = s.tab; st.cid = s.cid; st.pid = s.pid; st.adj = s.adj; if (s.cf) st.cf = s.cf; if (s.bs) st.bs = s.bs; if (s.bd) st.bd = s.bd; if (s.cmpSaga) st.cmpSaga = s.cmpSaga;
       render();
     }
   });
@@ -327,15 +342,18 @@
         (r.s.prev !== null ? '<span class="muted" style="font-size:11px">Sem. dernière ' + r.s.prev + ' %</span>' : '') + '</div>' +
         '<span style="height:6px;border-radius:3px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:6px;border-radius:3px;width:' + a + '%;background:' + couleurAdh(a) + '"></span></span></div>';
       return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="card" style="gap:10px;border:2px solid ' + (flag ? 'var(--red)' : 'transparent') + '">' +
-        '<div class="between"><div class="col"><span class="h2" style="font-size:20px">' + E(m.c.prenom) + '</span><span class="muted" style="font-size:12px">' + (avant ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' +
+        '<div class="between"><div class="col"><span class="h2" style="font-size:20px;text-transform:none">' + E(nomComplet(m.c)) + '</span><span class="muted" style="font-size:12px">' + (avant ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' +
         '<div class="row">' + (r.u ? '<span style="font-size:12px;font-weight:700;background:var(--red);border-radius:20px;padding:5px 10px;white-space:nowrap">' + r.u + ' message' + (r.u > 1 ? 's' : '') + '</span>' : '') + ic('chev', 20, 'var(--grey)') + '</div></div>' +
         etat + barre + '</a>';
     }).join('');
-    return '<main class="screen" style="padding-bottom:40px"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Espace coach · ' + S.dateLongue(t) + '</span><span class="h1" style="font-size:28px">Tes clients</span></div>' +
+    var titres = { prospects: 'Prospects', leads: 'Leads', clients: 'Tes clients', calendrier: 'Calendrier' };
+    return '<main class="screen" style="padding-bottom:40px"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Espace coach · ' + S.dateLongue(t) + '</span><span class="h1" style="font-size:28px">' + titres[st.tab] + '</span></div>' +
+      (st.tab === 'prospects' || st.tab === 'leads' ? '<button class="chip" data-act="cnew" style="height:36px;border-color:var(--red);color:#fff">+ Ajouter</button>' : '') +
       '<button class="x" data-act="refresh" aria-label="Actualiser">' + ic('reload', 18, '#fff') + '</button></div>' +
-      (rows.length ? '<div class="seg"><button data-act="tab" data-v="clients" class="' + (st.tab === 'clients' ? 'on' : '') + '">Clients</button><button data-act="tab" data-v="calendrier" class="' + (st.tab === 'calendrier' ? 'on' : '') + '">Calendrier</button></div>' +
-        (st.tab === 'calendrier' ? vCalendrier() : '<span class="muted" style="font-size:12px">' + (resume.length ? resume.join(' · ') : 'Tout le monde est dans les clous') + '</span>' + cards)
-        : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>') + '</main>';
+      ongletsCoach() +
+      (st.tab === 'calendrier' ? vCalendrier() : st.tab === 'prospects' || st.tab === 'leads' ? vContacts(st.tab) :
+        (rows.length ? blocContacter(clientsAContacter(t), 'clients') + '<span class="muted" style="font-size:12px">' + (resume.length ? resume.join(' · ') : 'Tout le monde est dans les clous') + '</span>' + cards
+          : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>')) + '</main>';
   }
 
   function vFiche() {
@@ -364,7 +382,7 @@
       return '<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:8px"><span class="over" style="font-size:10px">' + E(nom) + ' · ' + S.dateCourte(S.parse(p[0])) + '</span><span style="font-size:13px">' + E(x.texte) + '</span>' + actions(m, x, null) + '</div>';
     }).join('') + '</div>' : '';
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="back" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Tes clients</a>' +
-      '<div class="col"><span class="h1" style="font-size:28px">' + E(m.c.prenom) + '</span><span class="muted" style="font-size:13px">' + (S.daysBetween(m.debut, t) < 0 ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' + blocSaga(m, t) + '<span class="h3" style="font-size:17px;margin-top:4px">PROGRAMME</span>' +
+      '<div class="col"><span class="h1" style="font-size:28px">' + E(nomComplet(m.c)) + '</span><span class="muted" style="font-size:13px">' + (S.daysBetween(m.debut, t) < 0 ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' + blocSaga(m, t) + '<span class="h3" style="font-size:17px;margin-top:4px">PROGRAMME</span>' +
       '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none">' + chips + '</div>' + sum + repas + days + '</main>';
   }
 
@@ -427,12 +445,210 @@
       '<button class="btn" data-act="savecue">ENREGISTRER LA CONSIGNE</button></div></div>';
   }
 
+  /* ---------- Contacts : prospects, leads, rappels (22/12/2026) ----------
+     Prospect = contact eu, bilan santé pas encore fait. Lead = bilan santé fait, décision en attente.
+     Rappels : prospect sans nouvelles → relance J+3 puis rappel tous les 30 jours ; bilan prévu → confirmer la veille ;
+     lead → relances J+2 et J+7 après le bilan ; anniversaire ; nouvel an (1er au 7 janvier). Perdu : seulement le nouvel an. */
+  var ACT_LIB = { contact: 'Premier contact', relance: 'Relance faite', rappel: 'Rappel fait', confirmer: 'Bilan confirmé', bilan_prevu: 'Bilan santé prévu',
+    bilan_fait: 'Bilan santé fait', relance_j2: 'Relance J+2 faite', relance_j7: 'Relance J+7 faite', anniversaire: 'Message d’anniversaire fait',
+    nouvel_an: 'Message de nouvel an fait', lead: 'Passé en lead', prospect: 'Repassé en prospect', inscrit: 'Inscrit', perdu: 'Perdu' };
+  var TAGS = { relance: ['Relance', 'rel'], rappel: ['Rappel', 'rap'], confirmer: ['Confirmer', 'conf'], relance_j2: ['Relance', 'rel'], relance_j7: ['Relance', 'rel'], anniversaire: ['Anniversaire', 'anniv'] };
+  var SOURCES = ['Salle On-Air', 'Instagram', 'Bouche-à-oreille', 'Autre'];
+  var OFFRES = ['Saga · 1 séance', 'Saga · 2 séances', 'Saga · 3 séances', 'Saga · 4 séances', 'Autonomie', 'À la séance', 'Duo'];
+  var BS_Q = [
+    { k: 'objectif', q: 'Ton objectif : qu’est-ce que tu veux atteindre, et pour quand ?' },
+    { k: 'pourquoi', q: 'Pourquoi maintenant ?' },
+    { k: 'sante', q: 'Santé : opérations, antécédents, contre-indications, traitement' },
+    { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1 },
+    { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1 },
+    { k: 'sommeil', q: 'Sommeil : coucher, lever, qualité', n: 1 },
+    { k: 'alim', q: 'Alimentation : repas, grignotage, ce qui coince', n: 1 },
+    { k: 'energie', q: 'Ton énergie au quotidien', n: 1 },
+    { k: 'stress', q: 'Ton stress', n: 1 },
+    { k: 'travail', q: 'Ton travail et le rythme de ta semaine · tes disponibilités' },
+    { k: 'histo', q: 'Ton historique sportif' }
+  ];
+  function nomComplet(c) { return String(c.prenom || '') + (c.nom ? ' ' + c.nom : ''); }
+  function contacts() { return (st.ct && st.ct.contacts) || []; }
+  function contactById(id) { return contacts().filter(function (c) { return c.id === id; })[0]; }
+  function actionsDe(id) { return ((st.ct && st.ct.actions) || []).filter(function (a) { return a.contact_id === id; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); }
+  function aFait(acts, type, depuis) { return acts.some(function (a) { return a.type === type && (!depuis || a.date >= depuis); }); }
+  function waNum(tel) { var d = String(tel || '').replace(/[^\d+]/g, ''); if (/^\+/.test(d)) return d.slice(1); if (/^0\d{9}$/.test(d)) return '33' + d.slice(1); return d; }
+  function telJoli(tel) { var d = String(tel || '').replace(/\D/g, ''); if (/^33\d{9}$/.test(d)) d = '0' + d.slice(2); return /^0\d{9}$/.test(d) ? d.replace(/(\d{2})(?=\d)/g, '$1 ') : String(tel || ''); }
+  function waLien(tel) { var n = waNum(tel); return n ? 'https://wa.me/' + n : ''; }
+  /* Anniversaire « JJ/MM » ou « AAAA-MM-JJ » : vrai si c'est aujourd'hui. */
+  function anniv(a, t) {
+    var x = String(a || '').trim(), j, mo;
+    var m1 = x.match(/^(\d{1,2})[\/.\-](\d{1,2})/), m2 = x.match(/^\d{4}-(\d{2})-(\d{2})/);
+    if (m2) { mo = +m2[1]; j = +m2[2]; } else if (m1) { j = +m1[1]; mo = +m1[2]; } else return false;
+    return t.getDate() === j && t.getMonth() + 1 === mo;
+  }
+  function nouvelAn(t) { return t.getMonth() === 0 && t.getDate() <= 7; }
+  function plusJours(iso, n) { return S.iso(S.addDays(S.parse(iso), n)); }
+  /* Le rappel du jour pour un contact (ou null), et sa prochaine échéance. */
+  function rappel(c, t) {
+    var iso = S.iso(t), acts = actionsDe(c.id), an = String(t.getFullYear()), out = null, next = '';
+    var dernier = acts.length ? acts[acts.length - 1].date : (c.cree_le || iso);
+    if (c.statut === 'perdu' || c.statut === 'inscrit') return { due: null, next: c.statut === 'perdu' ? 'Plus de relance' : 'Inscrit' };
+    if (anniv(c.anniversaire, t) && !aFait(acts, 'anniversaire', an)) out = { type: 'anniversaire', why: 'C’est son anniversaire aujourd’hui' };
+    if (c.statut === 'lead') {
+      var bd = c.bilan_date || dernier;
+      if (!aFait(acts, 'relance_j2', bd)) { if (iso >= plusJours(bd, 2)) out = out || { type: 'relance_j2', why: 'Bilan santé fait le ' + S.dateCourte(S.parse(bd)) + ' · J+2' }; else next = 'Relance J+2 le ' + S.dateCourte(S.parse(plusJours(bd, 2))); }
+      else if (!aFait(acts, 'relance_j7', bd)) { if (iso >= plusJours(bd, 7)) out = out || { type: 'relance_j7', why: 'Bilan santé fait le ' + S.dateCourte(S.parse(bd)) + ' · J+7' }; else next = 'Relance J+7 le ' + S.dateCourte(S.parse(plusJours(bd, 7))); }
+      else next = 'Relances faites';
+      return { due: out, next: next };
+    }
+    // prospect
+    var bp = c.bilan_prevu;
+    if (bp && bp >= iso) {
+      if (iso >= plusJours(bp, -1) && !aFait(acts, 'confirmer', plusJours(bp, -3))) out = out || { type: 'confirmer', why: 'Bilan santé ' + (bp === iso ? 'aujourd’hui' : 'demain') + ' · à confirmer' };
+      next = 'Bilan santé le ' + S.dateCourte(S.parse(bp));
+      return { due: out, next: next };
+    }
+    if (bp && bp < iso) { out = out || { type: 'rappel', why: 'Bilan santé prévu le ' + S.dateCourte(S.parse(bp)) + ', pas encore fait' }; return { due: out, next: '' }; }
+    var autres = acts.filter(function (a) { return a.type !== 'contact'; });
+    if (!autres.length) {
+      if (iso >= plusJours(c.cree_le || iso, 3)) out = out || { type: 'relance', why: 'Pas de nouvelles depuis le premier contact (' + S.dateCourte(S.parse(c.cree_le || iso)) + ')' };
+      else next = 'Relance le ' + S.dateCourte(S.parse(plusJours(c.cree_le || iso, 3)));
+    } else {
+      var j = S.daysBetween(S.parse(dernier), t);
+      if (j >= 30) out = out || { type: 'rappel', why: 'Dernier contact il y a ' + j + ' jours' };
+      else next = 'Rappel le ' + S.dateCourte(S.parse(plusJours(dernier, 30)));
+    }
+    return { due: out, next: next };
+  }
+  /* Clients : anniversaire (colonne anniversaire de la base). */
+  function clientsAContacter(t) {
+    var an = String(t.getFullYear());
+    return st.clients.filter(function (m) { return anniv(m.c.anniversaire, t) && !aFait(actionsDe(m.c.id), 'anniversaire', an); })
+      .map(function (m) { return { id: m.c.id, nom: nomComplet(m.c), tel: m.c.whatsapp, type: 'anniversaire', why: 'C’est son anniversaire aujourd’hui' }; });
+  }
+  function ligneNouvelAn(id, nom, tel) {
+    return '<div class="between nyrow"><span class="col" style="gap:1px"><span style="font-size:14px;font-weight:600">' + E(nom) + '</span><span class="soft" style="font-size:12px">' + E(telJoli(tel) || 'Pas de numéro') + '</span></span>' +
+      '<span class="row" style="gap:6px">' + (waLien(tel) ? '<a class="sq wa" href="' + E(waLien(tel)) + '" target="_blank" rel="noopener" data-act="walink" aria-label="Ouvrir WhatsApp">' + icWa() + '</a>' : '') +
+      '<button class="sq ok" data-act="cfait" data-id="' + E(id) + '" data-v="nouvel_an" aria-label="Fait">✓</button></span></div>';
+  }
+  function blocNouvelAn(liste) {
+    var t = S.today(), an = String(t.getFullYear());
+    if (!nouvelAn(t)) return '';
+    var rest = liste.filter(function (x) { return !aFait(actionsDe(x.id), 'nouvel_an', an + '-01-01'); });
+    var open = !!st.nyOpen;
+    return '<div class="nybox"><button class="between" data-act="nyopen" style="background:none;border:none;padding:0;color:#fff;text-align:left;width:100%"><span class="col" style="gap:2px"><span class="over" style="color:#7FB6F0">Nouvel an</span><span style="font-size:15px;font-weight:700">' +
+      (rest.length ? rest.length + ' numéro' + (rest.length > 1 ? 's' : '') + ' à contacter' : 'Tout le monde a eu son message') + '</span></span><span style="font-size:12px;color:#7FB6F0;font-weight:700">' + (open ? 'Fermer' : 'Voir la liste') + '</span></button>' +
+      (open ? rest.map(function (x) { return ligneNouvelAn(x.id, x.nom, x.tel); }).join('') : '') + '</div>';
+  }
+  function icWa() { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.4A9 9 0 1 1 21 12z"/></svg>'; }
+  function ligneDue(x, act) {
+    var tg = TAGS[x.type] || ['À faire', 'rap'];
+    return '<div class="cdue' + (tg[1] === 'rel' ? ' rel' : '') + '"><a href="#" class="col" data-act="' + act + '" data-id="' + E(x.id) + '" style="gap:3px;flex:1;min-width:0"><span style="font-size:15px;font-weight:700">' + E(x.nom) + '</span>' +
+      '<span class="row" style="gap:6px;flex-wrap:wrap"><span class="ctag ' + tg[1] + '">' + tg[0] + '</span><span class="soft" style="font-size:12px">' + E(x.why) + '</span></span></a>' +
+      (waLien(x.tel) ? '<a class="sq wa" href="' + E(waLien(x.tel)) + '" target="_blank" rel="noopener" data-act="walink" aria-label="Ouvrir WhatsApp">' + icWa() + '</a>' : '') +
+      '<button class="sq ok full" data-act="cfait" data-id="' + E(x.id) + '" data-v="' + x.type + '" aria-label="Fait">✓</button></div>';
+  }
+  function blocContacter(dues, tab) {
+    var ny = blocNouvelAn(tab === 'clients' ? st.clients.map(function (m) { return { id: m.c.id, nom: nomComplet(m.c), tel: m.c.whatsapp }; }) : []);
+    if (!dues.length) return ny;
+    return ny + '<span class="over">À contacter · ' + dues.length + '</span>' + dues.map(function (x) { return ligneDue(x, 'open'); }).join('');
+  }
+  function ongletsCoach() {
+    return '<div class="seg seg4">' + [['prospects', 'Prospects'], ['leads', 'Leads'], ['clients', 'Clients'], ['calendrier', 'Calendrier']].map(function (x) {
+      return '<button data-act="tab" data-v="' + x[0] + '" class="' + (st.tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function vContacts(tab) {
+    if (!st.ct) return st.ctErr ? '<div class="card"><span class="h3">Contacts indisponibles</span><span class="soft" style="font-size:13px">' + (/action_inconnue/.test(st.ctErr) ? 'Le script de la base doit être mis à jour (version 4). Demande à Claude la marche à suivre.' : 'Vérifie ta connexion et réessaie.') + '</span></div>' : '<div class="loader" style="min-height:200px"><div class="spin"></div></div>';
+    var t = S.today(), statuts = tab === 'leads' ? ['lead'] : ['prospect', 'perdu'];
+    var liste = contacts().filter(function (c) { return statuts.indexOf(c.statut || 'prospect') >= 0; });
+    var dues = [], rest = [];
+    liste.forEach(function (c) {
+      var r = rappel(c, t), dernier = actionsDe(c.id).slice(-1)[0];
+      if (r.due) dues.push({ id: c.id, nom: nomComplet(c), tel: c.telephone, type: r.due.type, why: r.due.why });
+      else rest.push({ c: c, next: r.next, d: dernier ? dernier.date : c.cree_le || '' });
+    });
+    rest.sort(function (a, b) { return (a.c.statut === 'perdu') - (b.c.statut === 'perdu') || (a.d < b.d ? 1 : a.d > b.d ? -1 : 0); });
+    var ny = blocNouvelAn(liste.map(function (c) { return { id: c.id, nom: nomComplet(c), tel: c.telephone }; }));
+    var html = ny + (dues.length ? '<span class="over">À contacter · ' + dues.length + '</span>' + dues.map(function (x) { return ligneDue(x, 'copen'); }).join('') : '');
+    html += '<span class="over" style="margin-top:4px">' + (tab === 'leads' ? 'Tous tes leads' : 'Tous tes prospects') + '</span>';
+    html += rest.length ? rest.map(function (x) {
+      var c = x.c, sub = (c.source ? c.source + ' · ' : '') + (c.statut === 'perdu' ? 'Perdu' : c.statut === 'lead' && c.bilan_date ? 'bilan le ' + S.dateCourte(S.parse(c.bilan_date)) : 'contact le ' + S.dateCourte(S.parse(c.cree_le || S.iso(t))));
+      return '<a href="#" class="crow' + (c.statut === 'perdu' ? ' lost' : '') + '" data-act="copen" data-id="' + E(c.id) + '"><span class="col" style="gap:2px;min-width:0"><span style="font-size:15px;font-weight:700">' + E(nomComplet(c)) + '</span><span class="muted" style="font-size:12px">' + E(sub) + '</span></span>' +
+        '<span class="row" style="gap:6px;flex-shrink:0"><span class="muted" style="font-size:11px;text-align:right">' + E(x.next) + '</span>' + ic('chev', 18, 'var(--grey)') + '</span></a>';
+    }).join('') : (dues.length ? '' : '<div class="empty">' + (tab === 'leads' ? 'Pas encore de lead. Un prospect devient lead quand tu as fait son bilan santé.' : 'Aucun prospect pour l’instant. Ajoute la première personne avec qui tu as échangé.') + '</div>');
+    return html;
+  }
+  function vContact() {
+    var c = contactById(st.pid);
+    if (!c) { st.view = 'liste'; return vListe(); }
+    var t = S.today(), r = rappel(c, t), acts = actionsDe(c.id).slice().reverse(), lead = c.statut === 'lead';
+    var etapes = ['prospect', 'lead'].map(function (k) { var on = (c.statut || 'prospect') === k;
+      return '<button data-act="cstat" data-v="' + k + '" class="chip' + (on ? ' on' : '') + '" style="flex:1;border-radius:12px">' + (k === 'lead' ? 'Lead' : 'Prospect') + '</button>'; }).join('');
+    var prochaine = r.due ? '<div class="nextbox due"><span class="over" style="color:#FF6B6B">À faire aujourd’hui</span><span style="font-size:14px;font-weight:600">' + E((TAGS[r.due.type] || [''])[0] + ' · ' + r.due.why) + '</span>' +
+      '<div class="row" style="gap:8px;margin-top:6px">' + (waLien(c.telephone) ? '<a class="chip" style="display:flex;align-items:center;gap:6px;color:#fff" href="' + E(waLien(c.telephone)) + '" target="_blank" rel="noopener" data-act="walink">' + icWa() + 'WhatsApp</a>' : '') + '<button class="chip on" data-act="cfait" data-id="' + E(c.id) + '" data-v="' + r.due.type + '" style="background:#3DBE7A;border-color:#3DBE7A;color:#0A192F">✓ Fait</button></div></div>'
+      : r.next ? '<div class="nextbox"><span class="over">Prochaine action</span><span style="font-size:14px;font-weight:600">' + E(r.next) + '</span></div>' : '';
+    var infos = [['D’où il vient', c.source || '—'], ['Anniversaire', c.anniversaire || '—'], ['Abonné On-Air', c.onair || '—']];
+    if (c.offre) infos.push(['Proposé', c.offre]);
+    if (c.bilan_prevu && !lead) infos.push(['Bilan santé prévu', S.dateCourte(S.parse(c.bilan_prevu))]);
+    return '<main class="screen" style="padding-bottom:40px">' + '<a href="#" data-act="back" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + (lead ? 'Tes leads' : 'Tes prospects') + '</a>' +
+      '<div class="between" style="align-items:flex-end"><div class="col" style="gap:3px;min-width:0"><span class="h1" style="font-size:26px">' + E(nomComplet(c)) + '</span><span class="soft" style="font-size:12px">' + E(telJoli(c.telephone) || 'Pas de numéro') + '</span></div>' +
+      '<button class="chip" data-act="cedit" style="height:36px">Modifier</button></div>' +
+      '<div class="col" style="gap:8px"><span class="over">Étape</span><div class="row" style="gap:6px">' + etapes + '</div>' +
+      '<div class="row" style="gap:6px"><button class="chip" data-act="cstat" data-v="inscrit" style="flex:1;border-radius:12px;border-color:#3DBE7A;color:#3DBE7A">Inscrit → client</button><button class="chip" data-act="cstat" data-v="perdu" style="flex:1;border-radius:12px' + (c.statut === 'perdu' ? ';background:var(--slate);color:#fff' : '') + '">Perdu</button></div></div>' +
+      (c.bilan ? '<button class="btn ghost" data-act="bsopen">VOIR LE BILAN SANTÉ</button>' : '<button class="btn" data-act="bsopen">FAIRE LE BILAN SANTÉ</button>') +
+      prochaine +
+      '<div class="card" style="gap:8px"><span class="over">Infos</span>' + infos.map(function (x) { return '<div class="between" style="font-size:13px"><span class="muted">' + E(x[0]) + '</span><span style="font-weight:600;text-align:right">' + E(x[1]) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="col" style="gap:0"><span class="over" style="padding-bottom:8px">Historique</span>' + (acts.length ? acts.map(function (a, i) {
+        return '<div class="row" style="gap:12px;align-items:stretch"><span class="hrail"><i' + (i === 0 ? ' class="on"' : '') + '></i>' + (i < acts.length - 1 ? '<b></b>' : '') + '</span><span class="col" style="gap:1px;padding-bottom:12px"><span style="font-size:13px;font-weight:600">' + E((ACT_LIB[a.type] || a.type) + (a.type === 'bilan_prevu' && a.detail ? ' le ' + S.dateCourte(S.parse(a.detail)) : a.type === 'contact' && a.detail ? ' · ' + a.detail : '')) + '</span><span class="muted" style="font-size:11px">' + E(S.dateLongue(S.parse(a.date))) + '</span></span></div>';
+      }).join('') : '<span class="muted" style="font-size:13px">Rien pour l’instant.</span>') + '</div></main>';
+  }
+  function vContactForm() {
+    var f = st.cf;
+    function champ(k, lab, ph, type) { return '<label class="soft" style="font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:6px">' + lab + '<input class="field" data-cf="' + k + '" ' + (type ? 'type="' + type + '" ' : '') + 'value="' + E(f[k] || '') + '" placeholder="' + E(ph || '') + '" style="text-align:left;padding:0 12px;height:48px"></label>'; }
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="cfclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Annuler</a>' +
+      '<span class="h1">' + (f.id ? 'Modifier' : 'Nouveau contact') + '</span>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + champ('prenom', 'Prénom') + champ('nom', 'Nom') + '</div>' +
+      champ('telephone', 'Téléphone (WhatsApp)', '06 12 34 56 78', 'tel') +
+      '<div class="col" style="gap:6px"><span class="soft" style="font-size:13px;font-weight:600">D’où il vient</span><div class="row" style="gap:6px;flex-wrap:wrap">' + SOURCES.map(function (x) { return '<button class="chip' + (f.source === x ? ' on' : '') + '" data-act="cfsrc" data-v="' + E(x) + '">' + E(x) + '</button>'; }).join('') + '</div></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + champ('anniversaire', 'Anniversaire', 'JJ/MM') + champ('bilan_prevu', 'Bilan santé prévu le', '', 'date') + '</div>' +
+      '<button class="btn" data-act="cfsave">ENREGISTRER</button></main>';
+  }
+  function lireCF() { root.querySelectorAll('[data-cf]').forEach(function (el) { st.cf[el.getAttribute('data-cf')] = el.value.trim(); }); }
+  function vBilanSante() {
+    var c = contactById(st.pid), bs = st.bs;
+    var qs = BS_Q.map(function (q) {
+      var cur = bs.r[q.k] || {};
+      return '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px"><span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + (q.n ? ' (1 à 5)' : '') + '</span>' +
+        (q.n ? '<div class="row" style="gap:6px">' + [1, 2, 3, 4, 5].map(function (v) { var on = +cur.n === v; return '<button data-act="bsnote" data-k="' + q.k + '" data-v="' + v + '" aria-pressed="' + on + '" style="width:44px;height:44px;border-radius:12px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + ';font-family:Oswald,sans-serif;font-size:18px;font-weight:600;padding:0">' + v + '</button>'; }).join('') + '</div>' : '') +
+        '<textarea class="field" data-bs="' + q.k + '" rows="4" style="min-height:100px;font-size:15px;line-height:1.5">' + E(cur.t || '') + '</textarea></div>';
+    }).join('');
+    var dejaLead = c.statut === 'lead' && !!c.bilan;
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bsclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(nomComplet(c)) + '</a>' +
+      '<div class="col"><span class="over">' + (c.statut === 'lead' ? 'Lead' : 'Prospect') + ' · ' + S.dateLongue(S.parse(c.bilan_date || S.iso(S.today()))) + ' · en salle</span><span class="h1">Bilan santé gratuit</span></div>' +
+      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + qs + '</div>' +
+      '<div class="card" style="gap:12px"><span class="h3">Ce que je lui propose</span><div class="row" style="gap:6px;flex-wrap:wrap">' + OFFRES.map(function (x) { return '<button class="chip' + (bs.offre === x ? ' on' : '') + '" data-act="bsoffre" data-v="' + E(x) + '">' + E(x) + '</button>'; }).join('') + '</div>' +
+      '<div class="between" style="border-top:1px solid var(--line);padding-top:10px"><span class="soft" style="font-size:13px">Abonné On-Air</span><div class="row" style="gap:6px">' + ['Oui', 'Non'].map(function (x) { return '<button class="chip' + (bs.onair === x ? ' on' : '') + '" data-act="bsonair" data-v="' + x + '" style="height:36px">' + x + '</button>'; }).join('') + '</div></div></div>' +
+      (dejaLead ? '' : '<div class="card swcard' + (bs.lead ? ' on' : '') + '"><span class="col" style="gap:3px"><span style="font-size:15px;font-weight:700">Passer en lead</span><span class="muted" style="font-size:12px">' + (bs.lead ? 'Il passe dans tes leads : relances J+2 et J+7' : 'Il reste prospect : rappel dans 30 jours') + '</span></span>' +
+        '<button class="switch' + (bs.lead ? ' on' : '') + '" data-act="bslead" role="switch" aria-checked="' + bs.lead + '" aria-label="Passer en lead"><i></i></button></div>') +
+      '<button class="btn" data-act="bssave">' + (dejaLead ? 'ENREGISTRER' : 'TERMINER LE BILAN') + '</button></main>';
+  }
+  function lireBS() { root.querySelectorAll('[data-bs]').forEach(function (el) { var k = el.getAttribute('data-bs'); (st.bs.r[k] = st.bs.r[k] || {}).t = el.value; }); }
+  /* Écriture locale immédiate, puis envoi au script. */
+  function ajouterAction(id, type, detail) {
+    var a = { contact_id: id, type: type, date: S.iso(S.today()), detail: detail || '' };
+    if (st.ct) st.ct.actions.push(a);
+    ecrireCt('coach.action', { token: st.token, contact_id: id, type: type, date: a.date, detail: a.detail });
+  }
+  function ecrireCt(action, payload) {
+    st.pending = (st.pending || 0) + 1;
+    return S.api(action, payload).then(function (r) { st.pending--; if (!st.pending) loadContacts(); return r; })
+      .catch(function (e) { st.pending--; toast(/action_inconnue/.test(String(e.message)) ? 'Le script doit être mis à jour (version 4)' : 'Pas enregistré, vérifie ta connexion'); });
+  }
+
   /* ---------- Événements ---------- */
   root.addEventListener('click', function (ev) {
     var el = ev.target.closest('[data-act]'); if (!el) return;
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (a === 'closebg') { if (ev.target === el) { st.adj = null; render(); } return; }
-    if (el.tagName === 'A' && a !== 'wa') ev.preventDefault();
+    if (el.tagName === 'A' && a !== 'wa' && a !== 'walink') ev.preventDefault();
     var m = st.view === 'fiche' || st.view === 'bilan' || st.view === 'bilans' ? client() : null, v = el.getAttribute('data-v');
     switch (a) {
       case 'retry': start(); break;
@@ -447,7 +663,56 @@
         S.api('coach.login', { password: pw }).then(connecte).catch(function () { el.disabled = false; toast('Mot de passe incorrect'); }); break;
       case 'refresh': load(); break;
       case 'open': st.cid = id; st.view = 'fiche'; st.wk = null; st.day = null; st.ex = null; window.scrollTo(0, 0); render(); break;
-      case 'back': st.view = 'liste'; render(); break;
+      case 'back': if (st.view === 'contact') { var cx = contactById(st.pid); if (cx) st.tab = cx.statut === 'lead' ? 'leads' : 'prospects'; } st.view = 'liste'; render(); break;
+      case 'walink': break;
+      case 'nyopen': st.nyOpen = !st.nyOpen; render(); break;
+      case 'copen': st.pid = id; st.view = 'contact'; window.scrollTo(0, 0); render(); break;
+      case 'cnew': st.cf = { statut: st.tab === 'leads' ? 'lead' : 'prospect', source: '' }; st.view = 'cform'; window.scrollTo(0, 0); render(); break;
+      case 'cedit': var c0 = contactById(st.pid); st.cf = Object.assign({}, c0); st.cfBp0 = c0.bilan_prevu || ''; st.view = 'cform'; window.scrollTo(0, 0); render(); break;
+      case 'cfclose': st.view = st.cf && st.cf.id ? 'contact' : 'liste'; render(); break;
+      case 'cfsrc': lireCF(); st.cf.source = st.cf.source === v ? '' : v; render(); break;
+      case 'cfsave':
+        lireCF(); var f = st.cf;
+        if (!f.prenom) return toast('Le prénom, au moins');
+        var pl = { token: st.token, id: f.id || '', prenom: f.prenom, nom: f.nom || '', telephone: f.telephone || '', source: f.source || '', anniversaire: f.anniversaire || '', bilan_prevu: f.bilan_prevu || '', statut: f.statut || 'prospect' };
+        var ancien = f.id ? contactById(f.id) : null;
+        if (!st.ct) st.ct = { contacts: [], actions: [] };
+        if (ancien) { Object.assign(ancien, pl); delete ancien.token; }
+        var tmpId = f.id || 'tmp' + Date.now();
+        if (!ancien) { st.ct.contacts.push(Object.assign({}, pl, { id: tmpId, cree_le: S.iso(S.today()), token: undefined })); st.ct.actions.push({ contact_id: tmpId, type: 'contact', date: S.iso(S.today()), detail: pl.source }); }
+        st.pid = tmpId; st.view = 'contact'; render(); toast('Contact enregistré');
+        ecrireCt('coach.saveContact', pl).then(function (o) {
+          if (!f.id && o && o.id) { st.ct.contacts.forEach(function (x) { if (x.id === tmpId) x.id = o.id; }); st.ct.actions.forEach(function (x) { if (x.contact_id === tmpId) x.contact_id = o.id; }); if (st.pid === tmpId) st.pid = o.id;
+            if (pl.bilan_prevu) ajouterAction(o.id, 'bilan_prevu', pl.bilan_prevu); }
+          else if (f.id && pl.bilan_prevu && (!ancien || pl.bilan_prevu !== st.cfBp0)) ajouterAction(f.id, 'bilan_prevu', pl.bilan_prevu);
+        });
+        break;
+      case 'cstat':
+        var cc = contactById(st.pid); if (!cc || cc.statut === v) return;
+        cc.statut = v; ajouterAction(cc.id, v);
+        ecrireCt('coach.saveContact', { token: st.token, id: cc.id, statut: v });
+        if (v === 'inscrit') toast('Dis à Claude de créer son espace client'); else toast(v === 'perdu' ? 'Plus de relance' : v === 'lead' ? 'Passé en lead' : 'Repassé en prospect');
+        render(); break;
+      case 'cfait':
+        ajouterAction(id, v); toast('Noté'); render(); break;
+      case 'bsopen':
+        var cb = contactById(st.pid), lu0 = {}; try { lu0 = JSON.parse(cb.bilan || '{}') || {}; } catch (x) { lu0 = {}; }
+        st.bs = { r: lu0, offre: cb.offre || '', onair: cb.onair || '', lead: true }; st.view = 'bsante'; window.scrollTo(0, 0); render(); break;
+      case 'bsclose': st.view = 'contact'; window.scrollTo(0, 0); render(); break;
+      case 'bsnote': lireBS(); var kk = el.getAttribute('data-k'); (st.bs.r[kk] = st.bs.r[kk] || {}).n = +v; var yy = window.scrollY; render(); window.scrollTo(0, yy); break;
+      case 'bsoffre': lireBS(); st.bs.offre = st.bs.offre === v ? '' : v; var y3 = window.scrollY; render(); window.scrollTo(0, y3); break;
+      case 'bsonair': lireBS(); st.bs.onair = v; var y4 = window.scrollY; render(); window.scrollTo(0, y4); break;
+      case 'bslead': lireBS(); st.bs.lead = !st.bs.lead; var y5 = window.scrollY; render(); window.scrollTo(0, y5); break;
+      case 'bssave':
+        lireBS(); var cs = contactById(st.pid), dl = cs.statut === 'lead' && !!cs.bilan, passe = !dl && st.bs.lead;
+        var jb = JSON.stringify(st.bs.r);
+        cs.bilan = jb; cs.offre = st.bs.offre; cs.onair = st.bs.onair; if (!dl) cs.bilan_date = S.iso(S.today());
+        if (passe) cs.statut = 'lead';
+        if (!dl && st.ct) st.ct.actions.push({ contact_id: cs.id, type: 'bilan_fait', date: S.iso(S.today()), detail: passe ? 'lead' : '' });
+        st.view = 'contact'; if (passe) st.tab = 'leads'; window.scrollTo(0, 0); render(); toast(passe ? 'Bilan enregistré · passé en lead' : 'Bilan enregistré');
+        if (dl) ecrireCt('coach.saveBilanSante', { token: st.token, contact_id: cs.id, bilan: jb, offre: cs.offre, onair: cs.onair, maj: true });
+        else ecrireCt('coach.saveBilanSante', { token: st.token, contact_id: cs.id, bilan: jb, offre: cs.offre, onair: cs.onair, lead: passe });
+        break;
       case 'tab': st.tab = el.getAttribute('data-v'); render(); break;
       case 'wk': st.wk = +el.getAttribute('data-v'); st.day = null; st.ex = null; render(); break;
       case 'day': st.day = st.day === id ? null : id; st.ex = null; st.anim = id; render(); st.anim = null; break;

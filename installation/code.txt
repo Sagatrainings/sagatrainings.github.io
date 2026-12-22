@@ -2,13 +2,13 @@
  * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
  * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
  * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
- * Version 3 — décembre 2026 (grands bilans selon la fiche de bilan : échange noté, mesures, photos).
+ * Version 4 — 22 décembre 2026 (séances série par série, contacts : prospects, leads, bilans santé, rappels).
  */
 
-var VERSION = '3';
+var VERSION = '4';
 
 var TABS = {
-  Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif'],
+  Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif','nom','anniversaire'],
   Seances: ['id','client_id','semaine','ordre','jour','nom','avec_coach'],
   Exercices: ['id','seance_id','ordre','bloc','format','nom','cible','tempo','repos','consigne','contenu'],
   Planning: ['client_id','semaine','seance_id','date','verrouille'],
@@ -21,8 +21,14 @@ var TABS = {
   Journee_type: ['client_id','repas','contenu'],
   Bilans_semaine: ['client_id','semaine','date','ressenti','mot','poids'],
   Bilans: ['client_id','date','titre','ressenti','poids','taille','tests','objectifs','mot','modifie_le','reponses','photos','regularite'],
+  Series: ['client_id','exercice_id','serie','kg','reps','rpe','date'],
+  Contacts: ['id','prenom','nom','telephone','source','anniversaire','statut','cree_le','bilan_prevu','bilan_date','bilan','offre','onair','maj'],
+  Contacts_actions: ['contact_id','type','date','detail'],
   Reglages: ['cle','valeur']
 };
+
+/* Onglets créés automatiquement la première fois. */
+var NOUVEAUX = { Bilans_semaine: 1, Bilans: 1, Series: 1, Contacts: 1, Contacts_actions: 1 };
 
 /* ---------- Entrées HTTP ---------- */
 
@@ -49,15 +55,15 @@ function json_(obj) {
 
 function sheet_(name) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(name);
-  if (!sh && (name === 'Bilans_semaine' || name === 'Bilans')) {
+  if (!sh && NOUVEAUX[name]) {
     // Nouveaux onglets : créés automatiquement la première fois.
     sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]);
     sh.getRange(1, 1, 1000, TABS[name].length).setNumberFormat('@');
   }
   if (!sh) throw new Error('onglet_manquant:' + name);
-  if (name === 'Bilans' && sh.getLastColumn && sh.getLastColumn() < TABS[name].length) {
-    // Colonnes ajoutées en version 3 : on complète l'en-tête.
+  if ((name === 'Bilans' || name === 'Clients') && sh.getLastColumn && sh.getLastColumn() < TABS[name].length) {
+    // Colonnes ajoutées (v3 : Bilans, v4 : Clients) : on complète l'en-tête.
     sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]);
     sh.getRange(1, 1, 1000, TABS[name].length).setNumberFormat('@');
   }
@@ -142,7 +148,7 @@ function clientData_(c, all) {
   var sIds = {}; seances.forEach(function (s) { sIds[s.id] = true; });
   return {
     client: {
-      id: c.id, prenom: c.prenom, formule: c.formule, date_debut: c.date_debut,
+      id: c.id, prenom: c.prenom, nom: c.nom, anniversaire: c.anniversaire, formule: c.formule, date_debut: c.date_debut,
       repas_par_jour: c.repas_par_jour, whatsapp: c.whatsapp,
       habitudes: [1, 2, 3].map(function (n) { return { label: c['habitude_' + n], objectif: c['objectif_' + n] }; })
     },
@@ -156,13 +162,14 @@ function clientData_(c, all) {
     messages: clean_(all.Messages.filter(function (r) { return r.client_id === id; })),
     journee_type: clean_(all.Journee_type.filter(function (r) { return r.client_id === id; })),
     bilans_semaine: clean_(all.Bilans_semaine.filter(function (r) { return r.client_id === id; })),
-    bilans: clean_(all.Bilans.filter(function (r) { return r.client_id === id; }))
+    bilans: clean_(all.Bilans.filter(function (r) { return r.client_id === id; })),
+    series: clean_(all.Series.filter(function (r) { return r.client_id === id; }))
   };
 }
 
 function loadAll_() {
   var all = {};
-  ['Seances','Exercices','Planning','Retours_exercices','Retours_seances','Repas','Habitudes','Messages','Journee_type','Bilans_semaine','Bilans'].forEach(function (t) { all[t] = rows_(t); });
+  ['Seances','Exercices','Planning','Retours_exercices','Retours_seances','Repas','Habitudes','Messages','Journee_type','Bilans_semaine','Bilans','Series'].forEach(function (t) { all[t] = rows_(t); });
   return all;
 }
 
@@ -220,6 +227,27 @@ var ACTIONS = {
         exercice_id: req.exercice_id, client_id: c.id, kg: req.kg, rpe: req.rpe,
         fait: req.fait, resultat: req.resultat, date: now_()
       });
+    });
+  },
+
+  /* Une série : kg, reps, RPE. Le résumé de l'exercice (Retours_exercices) est recalculé pour l'appli coach. */
+  'client.saveSerie': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      if (!ownsExercice_(c.id, req.exercice_id)) throw new Error('acces_refuse');
+      var r = upsert_('Series', ['client_id', 'exercice_id', 'serie'], {
+        client_id: c.id, exercice_id: req.exercice_id, serie: String(req.serie), kg: req.kg, reps: req.reps, rpe: req.rpe, date: now_()
+      });
+      var mine = rows_('Series').filter(function (x) { return x.client_id === c.id && x.exercice_id === String(req.exercice_id) && x.rpe; })
+        .sort(function (a, b) { return +a.serie - +b.serie; });
+      var num = function (v) { return parseFloat(String(v).replace(',', '.')) || 0; };
+      var top = mine.reduce(function (m, x) { return num(x.kg) > num(m.kg) ? x : m; }, mine[0] || {});
+      var rpeMax = mine.reduce(function (m, x) { return Math.max(m, num(x.rpe)); }, 0);
+      upsert_('Retours_exercices', ['exercice_id', 'client_id'], {
+        exercice_id: req.exercice_id, client_id: c.id, kg: top.kg || '', rpe: rpeMax ? String(rpeMax).replace('.', ',') : '',
+        fait: req.fait ? 'oui' : 'non', resultat: mine.map(function (x) { return x.reps + (x.kg ? ' × ' + x.kg + ' kg' : ' reps') + ' @' + x.rpe; }).join(' · '), date: now_()
+      });
+      return r;
     });
   },
 
@@ -343,6 +371,53 @@ var ACTIONS = {
         reponses: String(req.reponses || '').slice(0, 20000), photos: String(req.photos || '').slice(0, 500),
         regularite: String(req.regularite || '').slice(0, 2000), modifie_le: now_()
       });
+    });
+  },
+
+  /* Contacts (prospects, leads) et suivi des messages. */
+  'coach.contacts': function (req) {
+    checkCoach_(req.token);
+    return { contacts: clean_(rows_('Contacts')), actions: clean_(rows_('Contacts_actions')) };
+  },
+
+  'coach.saveContact': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var o = {}, champs = ['prenom', 'nom', 'telephone', 'source', 'anniversaire', 'statut', 'bilan_prevu', 'offre', 'onair'];
+      champs.forEach(function (k) { if (req[k] !== undefined) o[k] = String(req[k]).slice(0, 200); });
+      o.maj = now_();
+      if (!req.id) {
+        o.id = 'p' + uid_(); o.cree_le = now_().slice(0, 10); o.statut = o.statut || 'prospect';
+        append_('Contacts', o);
+        append_('Contacts_actions', { contact_id: o.id, type: 'contact', date: o.cree_le, detail: o.source || '' });
+        return o;
+      }
+      o.id = req.id;
+      return upsert_('Contacts', ['id'], o);
+    });
+  },
+
+  'coach.action': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var a = { contact_id: String(req.contact_id), type: String(req.type).slice(0, 30), date: req.date || now_().slice(0, 10), detail: String(req.detail || '').slice(0, 200) };
+      append_('Contacts_actions', a);
+      if (/^p/.test(a.contact_id)) upsert_('Contacts', ['id'], { id: a.contact_id, maj: now_() });
+      return a;
+    });
+  },
+
+  'coach.saveBilanSante': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var c = rows_('Contacts').filter(function (x) { return x.id === req.contact_id; })[0];
+      if (!c) throw new Error('contact_introuvable');
+      var d = now_().slice(0, 10);
+      if (req.maj) return upsert_('Contacts', ['id'], { id: c.id, bilan: String(req.bilan || '').slice(0, 20000), offre: req.offre, onair: req.onair, maj: now_() });
+      var o = upsert_('Contacts', ['id'], { id: c.id, bilan: String(req.bilan || '').slice(0, 20000), bilan_date: d, offre: req.offre, onair: req.onair,
+        statut: req.lead ? 'lead' : c.statut, maj: now_() });
+      append_('Contacts_actions', { contact_id: c.id, type: 'bilan_fait', date: d, detail: req.lead ? 'lead' : '' });
+      return o;
     });
   },
 

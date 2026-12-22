@@ -3,7 +3,7 @@
   'use strict';
   var S = window.Saga, E = S.esc;
   var root = document.getElementById('app');
-  var st = { m: null, view: 'accueil', open: {}, sheet: null, target: 'moi', run: null, timer: null, histWeek: null, planDraft: null, editHab: null };
+  var st = { m: null, view: 'accueil', open: {}, sheet: null, target: 'moi', run: null, timer: null, histWeek: null, planDraft: null, editHab: null, ser: {}, jour: null, seanceId: null };
 
   /* ---------- Icônes ---------- */
   var I = {
@@ -103,7 +103,7 @@
     if (st.vueReprise) return; st.vueReprise = true;
     try {
       var s = JSON.parse(sessionStorage.getItem('sagaVue') || 'null');
-      if (s && s.v) { st.view = s.v; if (s.v === 'passee') { if (s.w) st.histWeek = s.w; else st.view = 'historique'; } }
+      if (s && s.v) { st.view = s.v; if (s.v === 'passee') { if (s.w) st.histWeek = s.w; else st.view = 'historique'; } if (s.v === 'seance') { if (s.s) st.seanceId = s.s; else st.view = 'semaine'; } }
     } catch (e) {}
   }
   function autoPlanning() { var n = planningAFaire(); if (n) openPlanning(n); }
@@ -119,6 +119,7 @@
   function render() {
     var v = st.view, h;
     if (v === 'semaine') h = vSemaine();
+    else if (v === 'seance') h = vSeance();
     else if (v === 'nutrition') h = vNutrition();
     else if (v === 'historique') h = vHistorique();
     else if (v === 'passee') h = vPassee();
@@ -127,25 +128,25 @@
     else if (v === 'bravo') h = vBravo();
     else if (v === 'bilan') h = vBilan();
     else h = vAccueil();
-    var full = v === 'workout' || v === 'planning' || v === 'bravo' || v === 'bilan';
-    var key = v + '|' + (st.histWeek || ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
+    var full = v === 'workout' || v === 'planning' || v === 'bravo' || v === 'bilan' || v === 'seance';
+    var key = v + '|' + (st.histWeek || '') + '|' + (v === 'seance' ? st.seanceId : ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
     root.innerHTML = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
     st.anim = null;
     if (v === 'bravo') setTimeout(function () { var b = document.getElementById('bbar'); if (b && st.bravo) b.style.width = st.bravo.apres.toFixed(1) + '%'; }, 60);
-    try { if (['accueil', 'semaine', 'nutrition', 'historique', 'passee'].indexOf(v) >= 0) sessionStorage.setItem('sagaVue', JSON.stringify({ v: v, w: st.histWeek })); } catch (e) {}
+    try { if (['accueil', 'semaine', 'seance', 'nutrition', 'historique', 'passee'].indexOf(v) >= 0) sessionStorage.setItem('sagaVue', JSON.stringify({ v: v, w: st.histWeek, s: st.seanceId })); } catch (e) {}
     histo();
     if (tuto) tutoAfficher(); else tutoVerifier();
   }
 
   var histo = S.historique({
-    key: function () { return st.view + '|' + (st.histWeek || '') + '|' + (st.sheet ? st.sheet.type + (st.sheet.id || '') : ''); },
-    snap: function () { return { view: st.view, histWeek: st.histWeek, sheet: st.sheet, run: st.run }; },
+    key: function () { return st.view + '|' + (st.histWeek || '') + '|' + (st.view === 'seance' ? st.seanceId : '') + '|' + (st.sheet ? st.sheet.type + (st.sheet.id || '') : ''); },
+    snap: function () { return { view: st.view, histWeek: st.histWeek, sheet: st.sheet, run: st.run, seanceId: st.seanceId }; },
     restore: function (s) {
       if (s.view !== st.view) { stopTimer(); window.scrollTo(0, 0); }
-      st.view = s.view; st.histWeek = s.histWeek; st.sheet = s.sheet;
+      st.view = s.view; st.histWeek = s.histWeek; st.sheet = s.sheet; if (s.seanceId) st.seanceId = s.seanceId;
       if (s.view === 'workout' && s.run && (!st.run || st.run.id !== s.run.id)) st.run = { id: s.run.id, running: false, before: 0, startAt: 0 };
       render();
     }
@@ -153,7 +154,7 @@
 
   function nav() {
     var tabs = [['accueil', 'home', 'Accueil'], ['semaine', 'cal', 'Semaine'], ['nutrition', 'leaf', 'Suivi'], ['historique', 'book', 'Historique']];
-    var cur = st.view === 'passee' ? 'historique' : st.view;
+    var cur = st.view === 'passee' ? 'historique' : st.view === 'seance' ? 'semaine' : st.view;
     return '<nav class="nav"><div class="in">' + tabs.map(function (t) {
       return '<a href="#" data-act="go" data-v="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + ic(t[1], 24) + t[2] + '</a>';
     }).join('') + '</div></nav>';
@@ -227,57 +228,180 @@
     return '<div class="col" style="gap:5px"><div class="between" style="font-size:12px"><span style="font-weight:600">' + label + '</span><span class="soft">' + E(detail) + '</span></div><div class="bar" style="height:6px"><i style="width:' + Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%"></i></div></div>';
   }
 
-  /* Semaine */
+  /* Semaine : bande des 7 jours, puis les séances du jour touché */
+  function seanceTexte(s) {
+    var ex = st.m.exos[s.id] || [], f = ex.length === 1 ? String(ex[0].format || '').toLowerCase() : '';
+    if (f === 'course') return 'Course';
+    if (['amrap', 'emom', 'fortime', 'hiit'].indexOf(f) >= 0) return 'Cardio';
+    var n = groupes(ex).length;
+    return (s.avec_coach === 'oui' ? 'Avec le coach' : 'En autonomie') + (n ? ' · ' + n + ' exercice' + (n > 1 ? 's' : '') : '');
+  }
   function vSemaine() {
-    var m = st.m, t = S.today(), cur = S.semaineCourante(m, t);
-    var lun = S.lundi(m, cur), ss = S.seancesSemaine(m, cur);
-    var p = S.progression(m, t);
+    var m = st.m, t = S.today(), cur = Math.max(1, S.semaineCourante(m, t));
+    var lun = S.lundi(m, cur), ss = S.seancesSemaine(m, cur), p = S.progression(m, t), isoT = S.iso(t);
+    var fin = S.addDays(lun, 6);
+    if (!st.jour || st.jour < S.iso(lun) || st.jour > S.iso(fin)) st.jour = isoT >= S.iso(lun) && isoT <= S.iso(fin) ? isoT : S.iso(lun);
+    var faites = ss.filter(function (s) { return S.faite(m, s); }).length;
     var days = '';
     for (var i = 0; i < 7; i++) {
-      var d = S.addDays(lun, i), iso = S.iso(d);
+      var d = S.addDays(lun, i), iso = S.iso(d), on = iso === st.jour;
       var here = ss.filter(function (s) { var pd = S.datePrevue(m, s); return pd && S.iso(pd) === iso; });
-      var tag = here.length ? '●'.repeat(Math.min(here.length, 3)) : '';
-      var done = here.length && here.every(function (s) { return S.faite(m, s); });
-      days += '<div class="day' + (iso === S.iso(t) ? ' today' : '') + '"><span class="over" style="font-size:10px;letter-spacing:1px">' + S.jourCourt(d) + '</span><span class="oswald" style="font-size:16px">' + d.getDate() + '</span><span style="font-size:9px;font-weight:700;height:12px;color:' + (done ? 'var(--red)' : 'var(--blue-l)') + '">' + E(tag) + '</span></div>';
+      var dots = here.slice(0, 3).map(function (s) {
+        var c = S.faite(m, s) ? (on ? '#fff' : '#3DBE7A') : (iso < isoT ? (on ? '#fff' : 'var(--red)') : (on ? 'rgba(255,255,255,.55)' : 'var(--blue-l)'));
+        return '<i style="background:' + c + '"></i>';
+      }).join('');
+      days += '<button class="dpill' + (on ? ' on' : '') + (iso === isoT ? ' today' : '') + '" data-act="jour" data-v="' + iso + '" aria-pressed="' + on + '"><span class="dl">' + S.jourCourt(d).charAt(0) + '</span><span class="dn">' + d.getDate() + '</span><span class="dd">' + dots + '</span></button>';
     }
+    var jour = S.parse(st.jour);
+    var duJour = S.parDate(m, ss.filter(function (s) { var pd = S.datePrevue(m, s); return pd && S.iso(pd) === st.jour; }));
+    var premier = -1; duJour.forEach(function (s, i) { if (premier < 0 && !S.faite(m, s)) premier = i; });
+    var cartes = duJour.map(function (s, i) {
+      var done = S.faite(m, s), late = !done && st.jour < isoT, first = i === premier && st.jour >= isoT;
+      var over = (duJour.length > 1 ? 'Séance ' + (i + 1) + ' sur ' + duJour.length : (done ? 'Faite' : late ? 'À rattraper' : st.jour === isoT ? 'Aujourd’hui' : 'Prévue'));
+      return '<a href="#" class="scard' + (first ? ' first' : done ? ' done' : late ? ' late' : '') + '" data-act="seance" data-v="' + E(s.id) + '">' +
+        '<span class="col" style="gap:3px;min-width:0"><span class="sover">' + E(over) + '</span><span class="oswald" style="font-size:21px;line-height:1.15">' + E(s.nom) + '</span><span class="ssub">' + E(seanceTexte(s)) + '</span></span>' +
+        (done ? '<span class="okc">' + ic('check', 16, '#0A192F', 3) + '</span>' : ic('chev', 22, first ? '#fff' : 'var(--soft)', 2.2)) + '</a>';
+    }).join('');
+    if (!duJour.length) cartes = '<div class="card" style="padding:22px 18px"><span class="oswald soft" style="font-size:22px">REPOS</span><span class="muted" style="font-size:13px">Rien de prévu. Profite, récupère.</span></div>';
+    var aPlacer = ss.filter(function (s) { return !S.datePrevue(m, s); });
+    var placer = aPlacer.length ? '<span class="over" style="margin-top:6px">À placer dans ta semaine</span>' + aPlacer.map(function (s) {
+      return '<a href="#" class="scard" data-act="seance" data-v="' + E(s.id) + '"><span class="col" style="gap:3px"><span class="oswald" style="font-size:19px">' + E(s.nom) + '</span><span class="ssub">' + E(seanceTexte(s)) + '</span></span>' + ic('chev', 22, 'var(--soft)', 2.2) + '</a>';
+    }).join('') : '';
     var locked = ss.length && ss.every(function (s) { return m.plan[s.id] && m.plan[s.id].verrouille === 'oui'; });
     var lockLine = ss.length ? '<div class="row muted" style="font-size:11px">' + ic('lock', 14) + '<span>' + (locked ? 'Planning verrouillé · ' : 'Planning pas encore verrouillé · ') + '</span><a href="#" data-act="plan" data-v="' + cur + '" class="soft" style="text-decoration:underline">' + (locked ? 'modifier' : 'placer mes séances') + '</a></div>' : '';
-    var list = S.parDate(m, ss).map(function (s) { return carteSeance(s, false); }).join('');
-    if (!ss.length) list = '<div class="empty">Pas encore de séances programmées cette semaine. Ton coach les prépare.</div>';
-    return '<main class="screen"><div class="col"><span class="over">Saga ' + p.saga + ' · semaine ' + p.semaineSaga + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
-      '<div class="col" style="gap:6px"><div class="week7">' + days + '</div>' + lockLine + '</div>' + list + '</main>';
+    if (!ss.length) cartes = '<div class="empty">Pas encore de séances programmées cette semaine. Ton coach les prépare.</div>';
+    return '<main class="screen"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Saga ' + p.saga + ' · semaine ' + p.semaineSaga + '</span><span class="h1">Ta semaine</span></div>' +
+      (ss.length ? '<span class="soft" style="font-size:12px;font-weight:600">' + faites + ' / ' + ss.length + ' faites</span>' : '') + '</div>' +
+      '<div class="col" style="gap:8px"><div class="days7">' + days + '</div>' + lockLine + '</div>' +
+      '<div class="col" style="gap:2px"><span class="over">' + (st.jour === isoT ? 'Aujourd’hui' : st.jour < isoT ? 'Passé' : 'À venir') + '</span><span class="oswald" style="font-size:22px">' + S.dateLongue(jour).toUpperCase() + '</span></div>' +
+      cartes + placer + '</main>';
   }
 
   function estAujourdhui(s) { var d = S.datePrevue(st.m, s); return d && S.iso(d) === S.iso(S.today()); }
 
-  function carteSeance(s, rattrapage) {
-    var m = st.m, done = S.faite(m, s), d = S.datePrevue(m, s);
-    if (!done && d && d < S.today()) rattrapage = true;
-    var isOpen = st.open[s.id] !== undefined ? st.open[s.id] : (!done && estAujourdhui(s));
-    var exos = m.exos[s.id] || [];
-    var status = done ? 'Faite' : rattrapage ? 'À rattraper' : d ? (estAujourdhui(s) ? 'Aujourd\'hui' : S.jour(d).replace(/^./, function (c) { return c.toUpperCase(); })) : 'À placer';
-    var sub = s.avec_coach === 'oui' ? 'Avec le coach' : 'En autonomie';
-    var head = '<button class="row" data-act="toggle" data-id="' + E(s.id) + '" style="background:none;border:none;padding:0;color:#fff;justify-content:space-between;min-height:44px;width:100%;text-align:left" aria-expanded="' + isOpen + '">' +
-      '<span class="col"><span class="h3" style="font-size:17px">' + E(s.nom) + '</span>' + (sub ? '<span class="muted" style="font-size:12px">' + sub + '</span>' : '') + '</span>' +
-      '<span class="row">' + (done ? '<span style="width:30px;height:30px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center">' + ic('check', 16, '#fff', 3) + '</span>' : '<span style="font-size:11px;white-space:nowrap;color:' + (rattrapage ? 'var(--red)' : 'var(--soft)') + ';font-weight:600">' + status + '</span>') +
-      '<span style="transition:transform .2s;display:flex;' + (isOpen ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 22, 'var(--soft)', 2.2) + '</span></span></button>';
-    var body = '';
-    if (isOpen) {
-      body = '<div class="col" style="gap:12px;' + (st.anim === s.id ? 'animation:fadein .28s ease' : '') + '">' + blocs(exos) +
-        (done ? '<div class="muted" style="font-size:12px;text-align:center">Séance validée' + (m.retSe[s.id].date ? ' le ' + S.dateCourte(S.parse(m.retSe[s.id].date)) : '') + '</div>'
-          : '<button class="btn" data-act="valider" data-id="' + E(s.id) + '">VALIDER LA SÉANCE</button>') + '</div>';
-    }
-    var border = (!done && (estAujourdhui(s) || rattrapage)) ? 'border:2px solid ' + (rattrapage ? 'var(--red)' : 'var(--blue)') : 'border:2px solid transparent';
-    return '<section class="card" style="' + border + ';gap:8px">' + head + body + '</section>';
-  }
-
-  function blocs(exos) {
-    var out = '', last = null;
+  /* ---------- Séance série par série ---------- */
+  var WODS = ['amrap', 'emom', 'fortime', 'hiit'];
+  function estForce(e) { return String(e.format).toLowerCase() === 'force' || /force|principal/i.test(e.bloc || '') || S.cible(e.cible).pct !== null; }
+  /* Regroupe « Dips · top set », « Dips · back-off »… en une carte ; « Superset » dans le bloc = une carte à deux exercices. */
+  function groupes(exos) {
+    var out = [];
     exos.forEach(function (e) {
-      if (e.bloc && e.bloc !== last) { out += '<span class="over" style="font-size:10px;margin-top:2px">' + E(e.bloc) + '</span>'; last = e.bloc; }
-      out += exo(e);
+      var f = String(e.format || 'classique').toLowerCase(), last = out[out.length - 1];
+      if (f === 'course' || WODS.indexOf(f) >= 0) { out.push({ type: f === 'course' ? 'course' : 'wod', ex: [e] }); return; }
+      if (/superset/i.test(e.bloc || '')) {
+        if (last && last.type === 'ss' && last.bloc === e.bloc) last.ex.push(e); else out.push({ type: 'ss', bloc: e.bloc, ex: [e] });
+        return;
+      }
+      var base = S.nomBase(e.nom).base.trim().toLowerCase();
+      if (last && last.type === 'exo' && last.base === base) last.ex.push(e);
+      else out.push({ type: 'exo', base: base, ex: [e] });
     });
-    return out || '<div class="muted">Contenu à venir.</div>';
+    return out;
+  }
+  /* Lignes de séries d'un exercice : objectif, valeurs saisies ou proposées. */
+  function lignesSeries(e) {
+    var m = st.m, c = S.cible(e.cible), n = c.n || 1, force = estForce(e), sr = m.series[e.id] || {};
+    var max = c.pct ? S.maxBilan(m, e.nom) : 0;
+    var prop = max ? Math.round(max * c.pct / 100 / 2.5) * 2.5 : S.derniereCharge(m, e);
+    var propKg = prop ? S.kgTexte(prop) : '';
+    var repsObj = /^\d+$/.test(c.reps) ? c.reps : '';
+    var sous = S.nomBase(e.nom).sous, out = [];
+    for (var k = 1; k <= n; k++) {
+      var key = e.id + '#' + k, dr = st.ser[key] || {}, sv = sr[k] || {};
+      var kg = dr.kg !== undefined ? dr.kg : (sv.kg || (force ? '' : propKg));
+      var reps = dr.reps !== undefined ? dr.reps : (sv.reps || '');
+      var rpe = dr.rpe !== undefined ? dr.rpe : (sv.rpe || '');
+      out.push({ e: e, k: k, key: key, kg: kg, kgPh: force ? (propKg || 'kg') : (propKg ? propKg : 'kg'), kgProp: force ? propKg : '',
+        reps: reps, repsPh: c.reps || 'reps', repsObj: repsObj, rpe: rpe,
+        obj: (c.reps ? c.reps + ' reps' : 'Série'), objSous: sous ? sous : (c.pct ? String(c.pct).replace('.', ',') + ' %' : (c.rpe ? '@' + c.rpe : '')) });
+    }
+    return out;
+  }
+  function serieFaite(l) { return !!((l.reps || l.repsObj) && l.rpe); }
+  function ligneSerieHtml(l, i) {
+    var done = serieFaite(l); l.num = i + 1;
+    return '<div class="srow' + (done ? ' done' : '') + '" data-key="' + E(l.key) + '">' +
+      '<span class="snum" data-n="' + l.num + '">' + (done ? '✓' : l.num) + '</span>' +
+      '<span class="sobj"><span>' + E(l.obj) + '</span><small>' + E(l.objSous) + '</small></span>' +
+      '<input class="sin" data-act="sval" data-k="kg" data-key="' + E(l.key) + '" inputmode="decimal" aria-label="Charge en kg" placeholder="' + E(l.kgPh) + '" value="' + E(l.kg) + '">' +
+      '<input class="sin" data-act="sval" data-k="reps" data-key="' + E(l.key) + '" inputmode="numeric" aria-label="Répétitions" placeholder="' + E(l.repsPh) + '" value="' + E(l.reps) + '">' +
+      '<button class="srpe' + (l.rpe ? ' has' : '') + '" data-act="rpeopen" data-v="' + E(l.key) + '" aria-label="Choisir le RPE">' + (l.rpe ? E(S.rpeCourt(l.rpe)) : 'RPE') + '</button></div>';
+  }
+  function enteteExo(e, titre, lab) {
+    var c = S.cible(e.cible), force = estForce(e), noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
+    return '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px;min-width:0"><span class="row" style="gap:8px;flex-wrap:wrap">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
+      '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (force ? 'force' : 'muscu') + '">' + (force ? 'Force' : 'Muscu') + '</span></span>' +
+      '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:var(--red)">@' + E(c.rpe) + '</span>' : '') + '</span></span>' +
+      '<button class="play" data-act="note" data-id="' + E(e.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>' +
+      (noted ? '' : '');
+  }
+  function carteGroupe(g, idx) {
+    var m = st.m;
+    if (g.type === 'course') return '<section class="card">' + exo(g.ex[0]) + '</section>';
+    if (g.type === 'wod') {
+      var e = g.ex[0], r = m.retEx[e.id] || {};
+      var mv = S.lignes(e.contenu).map(function (l) { return '<span class="row" style="gap:9px;font-size:15px;font-weight:600"><i class="wdot"></i>' + E(l.filter(Boolean).join(' · ')) + '</span>'; }).join('');
+      return '<section class="card wodcard"><div class="col" style="gap:5px;align-items:flex-start"><span class="etag force">WOD</span><span class="oswald" style="font-size:20px;text-transform:none">' + E(e.nom) + '</span>' + (e.cible ? '<span class="soft" style="font-size:13px">' + E(e.cible) + '</span>' : '') + '</div>' +
+        (mv ? '<div class="col" style="gap:6px">' + mv + '</div>' : '') +
+        (e.consigne ? '<span class="cnote">' + E(e.consigne) + '</span>' : '') +
+        (r.fait === 'oui' ? '<span class="reply">Fait' + (r.resultat ? ' · ' + E(r.resultat) : '') + (r.rpe ? ' · RPE ' + E(r.rpe) : '') + '</span>' : '') +
+        '<a href="#" class="wodbtn" data-act="workout" data-id="' + E(e.id) + '">' + (r.fait === 'oui' ? 'REVOIR LE WOD' : 'OUVRIR LE WOD') + ic('chev', 15, '#fff', 2.4) + '</a></section>';
+    }
+    var lignes = [], head = '';
+    if (g.type === 'ss') {
+      var parts = g.ex.map(function (e, i) {
+        var ls = lignesSeries(e); lignes = lignes.concat(ls);
+        return '<div class="col" style="gap:9px;padding-top:8px;border-top:1px solid var(--line)">' + enteteExo(e, e.nom, 'A' + (i + 1)) + entetesGrille() + ls.map(ligneSerieHtml).join('') + noteLien(e) + '</div>';
+      }).join('');
+      return '<section class="card sscard"><span class="col" style="gap:3px"><span class="over" style="color:#E8C77A">' + E(g.bloc) + '</span><span class="soft" style="font-size:12px">Enchaîne les exercices, puis repos.</span></span>' + parts + '</section>';
+    }
+    var e0 = g.ex[0];
+    g.ex.forEach(function (e) { lignes = lignes.concat(lignesSeries(e)); });
+    var titre = g.ex.length > 1 ? S.nomBase(e0.nom).base : e0.nom;
+    if (g.ex.length > 1) {
+      var forceG = g.ex.some(estForce);
+      head = '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px"><span class="row" style="gap:8px"><span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (forceG ? 'force' : 'muscu') + '">' + (forceG ? 'Force' : 'Muscu') + '</span></span>' +
+        g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</span>' +
+        '<button class="play" data-act="note" data-id="' + E(e0.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>';
+    } else head = enteteExo(e0, titre);
+    var consignes = g.ex.map(function (e) { return e.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
+  }
+  function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
+  function entetesGrille() { return '<div class="shead"><span></span><span>Objectif</span><span>Kg</span><span>Reps</span><span>RPE</span></div>'; }
+  function noteLien(e) {
+    var noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
+    return '<button class="notelink' + (noted ? ' on' : '') + '" data-act="note" data-id="' + E(e.id) + '">' + (noted ? '✓ Note enregistrée' : '+ Note pour moi ou pour Geoffrey') + '</button>';
+  }
+  function vSeance() {
+    var m = st.m, s = m.seances.filter(function (x) { return x.id === st.seanceId; })[0];
+    if (!s) { st.view = 'semaine'; return vSemaine(); }
+    var exos = m.exos[s.id] || [], gs = groupes(exos), d = S.datePrevue(m, s), done = S.faite(m, s);
+    var nSeries = 0; gs.forEach(function (g) { if (g.type === 'exo' || g.type === 'ss') g.ex.forEach(function (e) { nSeries += S.cible(e.cible).n || 1; }); });
+    var meta = [gs.length + ' bloc' + (gs.length > 1 ? 's' : '')]; if (nSeries) meta.push(nSeries + ' séries');
+    var over = (d ? S.dateLongue(d) : 'À placer') + ' · ' + (s.avec_coach === 'oui' ? 'avec le coach' : 'en autonomie');
+    return '<main class="screen" style="padding-bottom:110px">' + backLink('Ta semaine', 'go', 'semaine') +
+      '<div class="col" style="gap:4px"><span class="over">' + E(over) + '</span><span class="h1" style="font-size:28px">' + E(s.nom) + '</span><span class="soft" style="font-size:12px">' + E(meta.join(' · ')) + '</span></div>' +
+      (gs.length ? gs.map(carteGroupe).join('') : '<div class="muted">Contenu à venir.</div>') +
+      '<div class="sfoot">' + (done ? '<div class="btn ghost" style="pointer-events:none">' + ic('check', 18, '#3DBE7A', 3) + 'SÉANCE VALIDÉE' + (m.retSe[s.id].date ? ' LE ' + S.dateCourte(S.parse(m.retSe[s.id].date)).toUpperCase() : '') + '</div>'
+        : '<button class="btn" data-act="valider" data-id="' + E(s.id) + '">' + ic('check', 18, '#fff', 3) + 'SÉANCE TERMINÉE</button>') + '</div></main>';
+  }
+  /* Une série complète (reps + RPE) est enregistrée ; les kg proposés comptent comme saisis. */
+  function trouverLigne(key) {
+    var exId = key.split('#')[0], e = findEx(exId);
+    if (!e) return null;
+    return lignesSeries(e).filter(function (l) { return l.key === key; })[0];
+  }
+  function sauverSerie(key) {
+    var l = trouverLigne(key); if (!l || !serieFaite(l)) return;
+    var e = l.e, kg = l.kg || l.kgProp || '', reps = l.reps || l.repsObj;
+    var sr = st.m.series[e.id] = st.m.series[e.id] || {};
+    sr[l.k] = { client_id: st.m.c.id, exercice_id: e.id, serie: String(l.k), kg: kg, reps: reps, rpe: l.rpe };
+    var tous = lignesSeries(e).every(serieFaite);
+    clearTimeout(kgTimers[key]);
+    kgTimers[key] = setTimeout(function () {
+      save('client.saveSerie', { exercice_id: e.id, serie: l.k, kg: kg, reps: reps, rpe: l.rpe, fait: tous }).then(function () { delete st.ser[key]; }, function () {});
+    }, 500);
   }
 
   function rpeSelect(e, val, big) {
@@ -326,6 +450,15 @@
             '<input class="field" data-act="habedit" data-i="' + i + '" data-k="label" placeholder="Nom" value="' + E(h.label) + '" style="text-align:left;padding:0 12px">' +
             '<input class="field" data-act="habedit" data-i="' + i + '" data-k="objectif" placeholder="Objectif" value="' + E(h.objectif) + '" style="text-align:left;padding:0 12px"></div></div>';
         }).join('') + '<button class="btn" data-act="habsave">ENREGISTRER</button>';
+      return overlay(body);
+    }
+    if (sh.type === 'rpe') {
+      var wod = sh.wod, cur = wod ? (st.wodRpe || '') : ((trouverLigne(sh.id) || {}).rpe || '');
+      var titreR = wod ? 'WOD' : (function () { var l = trouverLigne(sh.id); return l ? S.nomBase(l.e.nom).base + ' · série ' + l.k : ''; })();
+      body = '<div class="between" style="align-items:baseline"><span class="h2" style="font-size:19px;text-transform:none">RPE · ' + E(titreR) + '</span><span class="muted" style="font-size:12px">' + (wod ? 'Effort ressenti' : 'Reps qu’il te restait') + '</span></div>' +
+        '<div class="rpegrid">' + S.RPE_CHOIX.map(function (r) {
+          return '<button class="rpeb' + (r[0] === cur ? ' on' : '') + '" data-act="rpepick" data-v="' + E(r[0]) + '"><b style="font-size:' + (r[0].length > 4 ? 14 : 18) + 'px">' + E(r[0]) + '</b><small>' + E(wod ? r[2] : r[1]) + '</small></button>';
+        }).join('') + '</div>';
       return overlay(body);
     }
     var titre, sous = '', bloc = '', type, id;
@@ -559,13 +692,17 @@
       [qa('.card'), 'Chaque dimanche, place et verrouille tes jours de sport. Le meilleur moyen de t’y tenir, c’est de te donner rendez-vous à toi-même : prends le temps de bien les choisir.'],
       [q('[data-act=lock]'), 'Tes jours sont choisis ? Verrouille ta semaine : c’est ton engagement.']
     ];
-    if (v === 'semaine') {
-      var ex = q('[data-act=note]'), wk = q('[data-act=workout]');
+    if (v === 'semaine') return [
+      [q('.days7'), 'Ta semaine, jour par jour. Chaque point est une séance prévue : il passe au vert quand elle est faite. Touche un jour pour voir ce qu’il y a.'],
+      [qa('.scard').length ? qa('.scard') : null, 'Ici, les séances du jour, dans l’ordre. Appuie sur une séance pour l’ouvrir. Au début, tu vas avoir plein de questions : c’est normal.']
+    ];
+    if (v === 'seance') {
+      var row = qa('.srow').filter(function (r) { return !r.classList.contains('done'); })[0];
       return [
-        [q('.week7') && q('.week7').parentElement, 'En haut, ta semaine : les jours de tes séances sont marqués, aujourd’hui est encadré.'],
-        [carte(ex || wk), 'Ici, ta séance du jour. Au début, tu vas avoir plein de questions : c’est normal.'],
-        [ex, 'Tu ne connais pas un exercice ? Appuie dessus pour voir comment le faire.'],
-        [wk, 'Les workouts chronométrés s’ouvrent ici, avec le minuteur. À la fin, pense à valider ta séance en bas.']
+        [q('.play') && q('.play').closest('.between'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur ▶. Tu peux aussi m’y laisser un message.'],
+        [row, 'Les kg et les reps sont déjà remplis, d’après ton max ou ta dernière séance. Tu as fait autre chose ? Corrige : c’est ce qui me permet d’ajuster.'],
+        [row && row.querySelector('.srpe'), 'Puis choisis ton RPE : combien de reps il te restait en réserve. La série passe au vert, elle est validée.'],
+        [q('.sfoot'), 'Les WOD s’ouvrent dans leur propre écran, avec le chrono. À la fin, valide ta séance ici.']
       ];
     }
     if (v === 'nutrition') return [
@@ -587,10 +724,11 @@
   }
   var tuto = null, tutoEl = null;
   function tutoVus() { try { return JSON.parse(localStorage.getItem('sagaTuto2:' + st.m.c.id) || '{}'); } catch (e) { return st.tutoMem || (st.tutoMem = {}); } }
-  function tutoMarquer(v) { var o = tutoVus(); o[v] = 1; try { localStorage.setItem('sagaTuto2:' + st.m.c.id, JSON.stringify(o)); } catch (e) { st.tutoMem = o; } }
+  function tutoId(v) { return v === 'semaine' ? 'semaine2' : v; }
+  function tutoMarquer(v) { var o = tutoVus(); o[tutoId(v)] = 1; try { localStorage.setItem('sagaTuto2:' + st.m.c.id, JSON.stringify(o)); } catch (e) { st.tutoMem = o; } }
   function tutoVerifier() {
     var v = st.view;
-    if (tuto || st.sheet || !st.m || tutoVus()[v]) return;
+    if (tuto || st.sheet || !st.m || tutoVus()[tutoId(v)]) return;
     var etapes = tutoEtapes(v).filter(function (x) { return x[0] && (!Array.isArray(x[0]) || x[0].length); });
     if (!etapes.length) return;
     tuto = { v: v, i: 0, etapes: etapes };
@@ -664,7 +802,8 @@
     var res = f === 'amrap'
       ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Tours<input class="field" id="r1" inputmode="numeric" placeholder="0" style="height:48px;background:var(--card);font-size:18px"></label><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Reps en plus<input class="field" id="r2" inputmode="numeric" placeholder="0" style="height:48px;background:var(--card);font-size:18px"></label></div>'
       : f === 'fortime' ? '<label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px">Ton temps<input class="field" id="r1" placeholder="mm:ss" value="' + (el ? (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss : '') + '" style="height:48px;background:var(--card);font-size:18px"></label>' : '';
-    return '<main class="screen" style="padding-bottom:30px">' + backLink('Retour à la séance', 'go', 'semaine') +
+    if (st.wodRpe === undefined || st.wodRpeId !== e.id) { st.wodRpe = r.rpe || ''; st.wodRpeId = e.id; }
+    return '<main class="screen" style="padding-bottom:30px">' + backLink('Retour à la séance', 'seance', e.seance_id) +
       '<div class="col"><span class="over">' + E(e.bloc || 'Cardio') + '</span><span class="h1" style="font-size:34px">' + E(e.nom) + '</span>' + (e.cible ? '<span class="muted" style="font-size:12px">' + E(e.cible) + '</span>' : '') + '</div>' +
       (lignes ? '<div class="card">' + lignes + '</div>' : '') +
       (e.consigne && !(st.stratFermee || {})[e.id] ? bulle('<span class="oswald" style="font-size:13px;color:var(--red);letter-spacing:1px">LA STRATÉGIE</span><span>' + E(e.consigne) + '</span>', 'closestrat') : '') +
@@ -672,6 +811,7 @@
       (total ? '<div class="bar" style="width:100%"><i id="tbar" style="animation:none;width:' + Math.min(100, el / total * 100).toFixed(1) + '%"></i></div>' : '') +
       '<div class="row" style="gap:12px"><button class="btn" data-act="tgo" style="width:150px;border-radius:26px">' + (done ? 'TERMINÉ' : w.running ? 'PAUSE' : w.before ? 'REPRENDRE' : 'GO') + '</button><button class="x" data-act="treset" style="width:52px;height:52px;border:2px solid var(--edge);background:transparent" aria-label="Remettre à zéro">' + ic('reset', 20, '#fff') + '</button></div></div>' +
       '<div class="col" style="gap:10px;margin-top:auto"><span class="over">Ton résultat</span>' + res +
+      '<label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px">RPE<button class="srpe big' + (st.wodRpe ? ' has' : '') + '" data-act="rpeopen" data-v="wod">' + (st.wodRpe ? E(st.wodRpe) : 'Choisis ton RPE') + '</button></label>' +
       (r.fait === 'oui' ? '<span class="reply">Déjà validé' + (r.resultat ? ' · ' + E(r.resultat) : '') + '</span>' : '') +
       '<button class="btn white" data-act="wsave">VALIDER LE WORKOUT</button></div></main>';
   }
@@ -735,7 +875,7 @@
     var el = ev.target.closest('[data-act]'); if (!el) return;
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), v = el.getAttribute('data-v'), m = st.m;
     if (a === 'closebg') { if (ev.target === el) { st.sheet = null; render(); } return; }
-    if (['kg', 'rpe', 'habedit'].indexOf(a) >= 0) return;
+    if (['kg', 'rpe', 'habedit', 'sval'].indexOf(a) >= 0) return;
     if (el.tagName === 'A') ev.preventDefault();
     switch (a) {
       case 'reload': load(); break;
@@ -755,7 +895,17 @@
         m.bilansSem[wn] = { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids, date: S.iso(S.today()) };
         st.view = st.bilanRetour || 'accueil'; window.scrollTo(0, 0); render(); toast('Bilan envoyé à Geoffrey');
         save('client.saveBilanSemaine', { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids }); break;
-      case 'seance': stopTimer(); st.view = 'semaine'; st.open[v] = true; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'seance': stopTimer(); st.view = 'seance'; st.seanceId = v; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'jour': st.jour = v; render(); break;
+      case 'rpeopen':
+        if (v === 'wod') st.sheet = { type: 'rpe', wod: true };
+        else { var inp = root.querySelectorAll('.srow[data-key="' + v + '"] .sin'); Array.prototype.forEach.call(inp, function (x) { var d0 = st.ser[v] = st.ser[v] || {}; d0[x.getAttribute('data-k')] = x.value; }); st.sheet = { type: 'rpe', id: v }; }
+        render(); break;
+      case 'rpepick':
+        var shp = st.sheet; st.sheet = null;
+        if (shp.wod) { st.wodRpe = v; render(); break; }
+        var dk = st.ser[shp.id] = st.ser[shp.id] || {}; dk.rpe = v;
+        render(); sauverSerie(shp.id); break;
       case 'closebulle': st.bulleFermee = true; render(); break;
       case 'closestrat': (st.stratFermee = st.stratFermee || {})[st.run.id] = true; render(); break;
       case 'sagaopen': (st.sagaOpen = st.sagaOpen || {})[v] = !(st.sagaOpen || {})[v]; render(); break;
@@ -784,6 +934,7 @@
         save('client.sendNote', { type_cible: type, cible_id: id, destinataire: st.target, texte: txt.trim() }).then(function (msg) { Object.assign(tmp, msg); });
         break;
       case 'valider':
+        st.ser = {};
         var tB = S.today(), avant = chapitreInfo(m, tB), sv = m.seances.filter(function (x) { return x.id === id; })[0];
         m.retSe[id] = { seance_id: id, validee: 'oui', date: S.iso(tB) }; st.open[id] = false;
         var apres = chapitreInfo(m, tB), ssB = S.seancesSemaine(m, +sv.semaine);
@@ -821,9 +972,10 @@
         if (f === 'amrap') resultat = (r1 || '0') + ' tours' + (r2 ? ' + ' + r2 + ' reps' : '');
         else if (f === 'fortime') resultat = r1;
         var prev = m.retEx[ex.id] || {};
-        m.retEx[ex.id] = Object.assign({}, prev, { exercice_id: ex.id, fait: 'oui', resultat: resultat });
-        stopTimer(); st.view = 'semaine'; render(); toast('Workout validé');
-        save('client.saveExo', { exercice_id: ex.id, kg: prev.kg || '', rpe: prev.rpe || '', fait: 'oui', resultat: resultat }); break;
+        var wr = st.wodRpe || prev.rpe || '';
+        m.retEx[ex.id] = Object.assign({}, prev, { exercice_id: ex.id, fait: 'oui', resultat: resultat, rpe: wr });
+        stopTimer(); st.view = 'seance'; st.seanceId = ex.seance_id; render(); toast('WOD validé');
+        save('client.saveExo', { exercice_id: ex.id, kg: prev.kg || '', rpe: wr, fait: 'oui', resultat: resultat }); break;
       case 'plan': openPlanning(+v); window.scrollTo(0, 0); render(); break;
       case 'pick':
         var dr = st.planDraft; dr.picks[id] = v; dr.locked = false; render(); break;
@@ -848,6 +1000,12 @@
   root.addEventListener('input', function (ev) {
     var el = ev.target;
     if (el.getAttribute('data-act') === 'habedit') st.editHab[+el.getAttribute('data-i')][el.getAttribute('data-k')] = el.value;
+    if (el.getAttribute('data-act') === 'sval') {
+      var key = el.getAttribute('data-key'), d = st.ser[key] = st.ser[key] || {};
+      d[el.getAttribute('data-k')] = el.value.trim();
+      var l = trouverLigne(key), row = el.closest('.srow');
+      if (l && row) { var ok = serieFaite(l); row.classList.toggle('done', ok); var sn = row.querySelector('.snum'); sn.textContent = ok ? '✓' : sn.getAttribute('data-n'); if (ok) sauverSerie(key); }
+    }
   });
 
   function startTimer() { stopTimer(true); st.timer = setInterval(tick, 250); }

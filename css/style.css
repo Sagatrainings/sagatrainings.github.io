@@ -41,7 +41,7 @@ button{cursor:pointer}
 .btn.ghost{background:var(--line)}
 .btn.white{background:#fff;color:var(--bg)}
 .btn:disabled{opacity:.5}
-.chip{height:40px;border-radius:20px;border:2px solid var(--edge);background:transparent;color:var(--soft);font-size:13px;font-weight:700;padding:0 14px}
+.chip{white-space:nowrap;height:40px;border-radius:20px;border:2px solid var(--edge);background:transparent;color:var(--soft);font-size:13px;font-weight:700;padding:0 14px}
 .chip.on{background:var(--red);border-color:var(--red);color:#fff}
 .chip.ko{background:var(--slate);border-color:var(--slate);color:#fff}
 .field{width:100%;height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--bg);color:#fff;text-align:center;font-size:15px}
@@ -136,3 +136,90 @@ textarea.field{height:auto;text-align:left;padding:12px;resize:none;line-height:
 .tz .tbub .b{flex:1;background:#fff;color:var(--bg);border-radius:14px 14px 14px 4px;padding:12px 14px;font-size:13.5px;line-height:1.5;font-weight:500;display:flex;flex-direction:column;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .tz .tnext{background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:10px;padding:8px 14px}
 @keyframes tbub{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Semaine jour par jour (22/12/2026) */
+.days7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.dpill{border:none;border-radius:14px;padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--card);color:#fff}
+.dpill.today{box-shadow:inset 0 0 0 2px var(--blue)}
+.dpill.on{background:var(--red);box-shadow:none}
+.dpill .dl{font-size:10px;font-weight:700;color:var(--grey)}
+.dpill.on .dl{color:#fff}
+.dpill .dn{font-family:Oswald,sans-serif;font-size:19px;font-weight:600;line-height:1.1}
+.dpill .dd{display:flex;gap:3px;height:6px}
+.dpill .dd i{width:6px;height:6px;border-radius:50%}
+.scard{background:var(--card);border-radius:20px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px;border:2px solid transparent}
+.scard.first{background:var(--red)}
+.scard.done{border-color:var(--line);background:transparent}
+.scard.late{border-color:var(--red)}
+.scard .sover{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;font-weight:600;color:var(--grey)}
+.scard.first .sover,.scard.first .ssub{color:#fff}
+.scard .ssub{font-size:12px;color:var(--soft)}
+.okc{width:30px;height:30px;border-radius:50%;background:#3DBE7A;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+/* Séance série par série */
+.excard,.sscard,.wodcard{border-radius:18px;padding:14px;gap:9px}
+.sscard{border-left:4px solid #E8C77A}
+.wodcard{border-left:4px solid var(--red);gap:11px}
+.etag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:3px 7px;border-radius:6px}
+.etag.force{background:rgba(217,37,37,.18);color:#FF6B6B}
+.etag.muscu{background:rgba(63,143,224,.18);color:#7FB6F0}
+.sslab{font-size:12px;font-weight:700;color:var(--bg);background:#E8C77A;border-radius:6px;padding:2px 6px}
+.play{width:34px;height:34px;border-radius:50%;border:none;background:var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0}
+.cnote{font-size:12px;color:#E8C77A;background:rgba(232,199,122,.08);border-radius:8px;padding:7px 9px;line-height:1.4}
+.shead,.srow{display:grid;grid-template-columns:26px 1.1fr 1fr 1fr 1fr;gap:6px;align-items:center}
+.shead span{font-size:9px;color:var(--grey);text-align:center;text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.srow{border-radius:12px;transition:background .25s ease}
+.srow.done{background:rgba(61,190,122,.10)}
+.snum{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--grey)}
+.srow.done .snum{background:#3DBE7A;color:#fff}
+.sobj{height:42px;border-radius:10px;background:var(--line);color:var(--soft);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;min-width:0;overflow:hidden}
+.sobj small{font-size:10px;color:var(--grey);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 3px}
+.sin{height:42px;border-radius:10px;border:2px solid var(--edge);background:transparent;color:#fff;font-size:15px;font-weight:700;text-align:center;width:100%;min-width:0;padding:0}
+.sin::placeholder{color:#8FA9C9;opacity:.75}
+.sin:focus{border-color:#fff}
+.srow.done .sin{border-color:#3DBE7A}
+.srpe{height:42px;border-radius:10px;border:2px solid var(--blue);background:transparent;color:#5A6070;font-size:15px;font-weight:700;padding:0}
+.srpe.has{color:#fff}
+.srow.done .srpe{background:#3DBE7A;border-color:#3DBE7A;color:#fff}
+.srpe.big{height:48px;font-size:16px;color:#C9CED6}
+.notelink{align-self:flex-start;background:none;border:none;padding:2px 0 0;font-size:12px;color:var(--grey)}
+.notelink.on{color:#3DBE7A}
+.wdot{width:6px;height:6px;border-radius:50%;background:var(--red);flex-shrink:0;display:inline-block}
+.wodbtn{height:48px;border-radius:14px;border:2px solid var(--red);font-size:13px;font-weight:700;letter-spacing:1px;display:flex;align-items:center;justify-content:center;gap:8px}
+.sfoot{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,var(--bg) 30%);z-index:3;max-width:480px;margin:0 auto}
+.sfoot .btn{box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.rpegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.rpeb{height:58px;border-radius:12px;border:2px solid var(--edge);background:var(--bg);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.rpeb small{font-size:10px;color:var(--grey)}
+.rpeb.on{background:#3DBE7A;border-color:#3DBE7A}
+.rpeb.on small{color:#fff}
+
+/* Appli coach : contacts (22/12/2026) */
+.seg.seg4{grid-template-columns:repeat(4,1fr)}
+.seg.seg4 button{font-size:12px;padding:0 2px}
+.cdue{background:var(--card);border-radius:14px;padding:11px 12px;display:flex;align-items:center;gap:10px;border:2px solid transparent}
+.cdue.rel{border-color:var(--red)}
+.ctag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;padding:3px 7px;border-radius:6px}
+.ctag.rel{background:rgba(217,37,37,.18);color:#FF6B6B}
+.ctag.rap{background:rgba(240,162,59,.18);color:#F0A23B}
+.ctag.conf{background:rgba(63,143,224,.18);color:#7FB6F0}
+.ctag.anniv{background:rgba(232,199,122,.16);color:#E8C77A}
+.sq{width:40px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;border:none;background:var(--line);color:#fff;font-weight:700;font-size:15px}
+.sq.ok{border:2px solid var(--edge);background:transparent}
+.sq.ok.full{background:#3DBE7A;border-color:#3DBE7A;color:#0A192F}
+.crow{background:var(--card);border-radius:14px;padding:11px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.crow.lost{opacity:.55}
+.nybox{background:rgba(63,143,224,.12);border:1px solid rgba(63,143,224,.4);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.nyrow{padding:6px 0;border-top:1px solid rgba(63,143,224,.25)}
+.nextbox{background:var(--card);border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:2px}
+.nextbox.due{background:rgba(217,37,37,.12);border:1px solid rgba(217,37,37,.35)}
+.hrail{display:flex;flex-direction:column;align-items:center;width:12px;flex-shrink:0}
+.hrail i{width:10px;height:10px;border-radius:50%;margin-top:4px;background:var(--edge)}
+.hrail i.on{background:#3DBE7A}
+.hrail b{flex:1;width:2px;background:var(--line)}
+.swcard{flex-direction:row;justify-content:space-between;align-items:center;border:2px solid transparent}
+.swcard.on{border-color:#3DBE7A}
+.switch{width:54px;height:32px;border-radius:16px;border:none;position:relative;flex-shrink:0;background:var(--edge);padding:0}
+.switch i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s ease}
+.switch.on{background:#3DBE7A}
+.switch.on i{left:25px}

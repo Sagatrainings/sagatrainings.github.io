@@ -91,6 +91,7 @@
     m.journee = d.journee_type || [];
     m.bilansSem = {}; (d.bilans_semaine || []).forEach(function (b) { m.bilansSem[+b.semaine] = b; });
     m.bilans = {}; (d.bilans || []).forEach(function (b) { m.bilans[b.date] = b; });
+    m.series = {}; (d.series || []).forEach(function (x) { (m.series[x.exercice_id] = m.series[x.exercice_id] || {})[+x.serie] = x; });
     return m;
   };
 
@@ -214,6 +215,54 @@
   };
 
   S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
+  /* Choix du RPE (série par série) : du plus dur au plus facile, avec les reps en réserve. */
+  S.RPE_CHOIX = [['10', 'Rien de plus', 'Maximal'], ['9,5', 'Peut-être 1 rep', 'Presque max'], ['9', '1 rep en réserve', 'Très dur'], ['8,5', '1 à 2 reps', 'Dur +'],
+    ['8', '2 reps en réserve', 'Dur'], ['7,5', '2 à 3 reps', 'Soutenu +'], ['7', '3 reps en réserve', 'Soutenu'], ['6,5', '3 à 4 reps', 'Modéré'], ['6 ou moins', '4 reps et +', 'Facile']];
+  S.rpeCourt = function (r) { return r === '6 ou moins' ? '≤ 6' : r; };
+
+  /* Lecture d'une cible : « 4 × 5 @7 · 65 % RM », « 3 séries @9-10 », « 1 × 3 @6,5 · 77–82 % RM ». */
+  S.cible = function (txt) {
+    var t = String(txt || ''), o = { n: 0, reps: '', rpe: '', pct: null };
+    var a = t.match(/(\d+)\s*[×x]\s*(\d+(?:\s*[-–]\s*\d+)?)/);
+    if (a) { o.n = +a[1]; o.reps = a[2].replace(/\s/g, '').replace('–', '-'); }
+    else { var b = t.match(/(\d+)\s*séries?/i); if (b) o.n = +b[1]; }
+    var r = t.match(/@\s*([\d,]+(?:\s*[-–]\s*[\d,]+)?)/); if (r) o.rpe = r[1].replace(/\s/g, '').replace('–', '-');
+    var p = t.match(/(\d+(?:[,.]\d+)?)(?:\s*[-–]\s*(\d+(?:[,.]\d+)?))?\s*%\s*(?:de\s*)?(?:ton\s*)?RM/i);
+    if (p) { var x = parseFloat(p[1].replace(',', '.')), y = p[2] ? parseFloat(p[2].replace(',', '.')) : x; o.pct = (x + y) / 2; }
+    return o;
+  };
+  /* « Dips · top set » → { base: 'Dips', sous: 'top set' } */
+  S.nomBase = function (nom) { var i = String(nom).indexOf(' · '); return i < 0 ? { base: String(nom), sous: '' } : { base: String(nom).slice(0, i), sous: String(nom).slice(i + 3) }; };
+  S.num = function (v) { var x = parseFloat(String(v || '').replace(',', '.')); return isNaN(x) ? 0 : x; };
+  S.kgTexte = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
+  /* Max d'un mouvement d'après le dernier grand bilan (tests Squat, Bench, Deadlift). */
+  S.maxBilan = function (m, nom) {
+    var n = String(nom).toLowerCase(), test = /^(back )?squat\b/.test(n) ? 'squat' : /bench|développé couché/.test(n) ? 'bench' : /deadlift|soulevé de terre/.test(n) && !/rdl|roumain/.test(n) ? 'deadlift' : '';
+    if (!test) return 0;
+    var dates = Object.keys(m.bilans).sort();
+    for (var i = dates.length - 1; i >= 0; i--) {
+      var b = S.lireBilan(m.bilans[dates[i]]), v = S.num(S.valTest(b, test));
+      if (v) return v;
+    }
+    return 0;
+  };
+  /* Dernière charge faite sur ce mouvement (même nom), avant la séance donnée. */
+  S.derniereCharge = function (m, ex) {
+    var nom = String(ex.nom).trim().toLowerCase(), base = S.nomBase(ex.nom).base.trim().toLowerCase(), best = null, bestBase = null;
+    var ordre = {}; m.seances.forEach(function (s, i) { ordre[s.id] = i; });
+    var cur = ordre[ex.seance_id];
+    m.raw.exercices.forEach(function (e) {
+      if (e.id === ex.id || !(ordre[e.seance_id] < cur)) return;
+      var sr = m.series[e.id] || {}, kg = 0;
+      Object.keys(sr).forEach(function (k) { kg = Math.max(kg, S.num(sr[k].kg)); });
+      if (!kg && m.retEx[e.id]) kg = S.num(m.retEx[e.id].kg);
+      if (!kg) return;
+      var n = String(e.nom).trim().toLowerCase(), rang = ordre[e.seance_id];
+      if (n === nom && (!best || rang > best.r)) best = { r: rang, kg: kg };
+      if (S.nomBase(e.nom).base.trim().toLowerCase() === base && (!bestBase || rang > bestBase.r)) bestBase = { r: rang, kg: kg };
+    });
+    return best ? best.kg : bestBase ? bestBase.kg : 0;
+  };
 
   /* Grands bilans : questions de la fiche de bilan (validée le 06/12/2026).
      n = la question a une note de 1 à 5 ; c = libellé court pour l'avant / après (questions communes aux 3 bilans). */
