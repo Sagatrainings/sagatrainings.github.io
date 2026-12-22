@@ -345,7 +345,7 @@
     return '<div class="col" style="gap:4px"><div class="between" style="gap:10px"><span class="row" style="gap:8px;flex-wrap:wrap;min-width:0">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
       '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (force ? 'force' : 'muscu') + '">' + (force ? 'Force' : 'Muscu') + '</span></span>' +
       boutonVoir(e) + '</div>' +
-      '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:var(--red)">@' + E(c.rpe) + '</span>' : '') + '</span></div>';
+      '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:#fff;font-weight:700">@' + E(c.rpe) + '</span>' : '') + '</span></div>';
   }
   function carteGroupe(g, idx) {
     var m = st.m;
