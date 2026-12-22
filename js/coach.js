@@ -271,7 +271,8 @@
     mrows += '<span class="over" style="font-size:10px;margin-top:6px">Tests</span>' + trows + '<button data-act="btestadd" class="chip" style="align-self:flex-start;margin-top:4px">+ Ajouter un test</button>';
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
       '<div class="col"><span class="over">Saga ' + saga + ' · ' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
-      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + qs + '</div>' + reg +
+      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' +
+        qs + '</div>' + reg +
       '<div class="card" style="gap:10px"><span class="h3">Mesures</span><div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px"><span></span>' + cols.map(function (c) { return '<span class="muted" style="text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700">' + c + '</span>'; }).join('') + '</div>' + mrows +
       '<span class="muted" style="font-size:11px;line-height:1.4">Photos : lien vers un dossier privé de ton Drive (jamais « toute personne ayant le lien »).</span></div>' +
       '<button class="btn" data-act="bsave">ENREGISTRER LE BILAN</button></main>';
@@ -453,7 +454,7 @@
     bilan_fait: 'Bilan santé fait', relance_j2: 'Relance J+2 faite', relance_j7: 'Relance J+7 faite', anniversaire: 'Message d’anniversaire fait',
     nouvel_an: 'Message de nouvel an fait', lead: 'Passé en lead', prospect: 'Repassé en prospect', inscrit: 'Inscrit', perdu: 'Perdu' };
   var TAGS = { relance: ['Relance', 'rel'], rappel: ['Rappel', 'rap'], confirmer: ['Confirmer', 'conf'], relance_j2: ['Relance', 'rel'], relance_j7: ['Relance', 'rel'], anniversaire: ['Anniversaire', 'anniv'] };
-  var SOURCES = ['Salle On-Air', 'Instagram', 'Bouche-à-oreille', 'Autre'];
+  var SOURCES = ['Salle On-Air', 'Demande de coaching', 'Instagram', 'Bouche-à-oreille'];
   var OFFRES = ['Saga · 1 séance', 'Saga · 2 séances', 'Saga · 3 séances', 'Saga · 4 séances', 'Autonomie', 'À la séance', 'Duo'];
   var BS_Q = [
     { k: 'objectif', q: 'Ton objectif : qu’est-ce que tu veux atteindre, et pour quand ?' },
@@ -465,7 +466,8 @@
     { k: 'alim', q: 'Alimentation : repas, grignotage, ce qui coince', n: 1 },
     { k: 'energie', q: 'Ton énergie au quotidien', n: 1 },
     { k: 'stress', q: 'Ton stress', n: 1 },
-    { k: 'travail', q: 'Ton travail et le rythme de ta semaine · tes disponibilités' },
+    { k: 'travail', q: 'Quel est ton travail ?' },
+    { k: 'dispos', q: 'Le rythme de ta semaine · tes disponibilités' },
     { k: 'histo', q: 'Ton historique sportif' }
   ];
   function nomComplet(c) { return String(c.prenom || '') + (c.nom ? ' ' + c.nom : ''); }
@@ -606,12 +608,16 @@
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="cfclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Annuler</a>' +
       '<span class="h1">' + (f.id ? 'Modifier' : 'Nouveau contact') + '</span>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + champ('prenom', 'Prénom') + champ('nom', 'Nom') + '</div>' +
-      champ('telephone', 'Téléphone (WhatsApp)', '06 12 34 56 78', 'tel') +
+      '<label class="soft" style="font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:6px">Téléphone (WhatsApp)<input class="field" data-cf="telephone" data-fmt="tel" type="tel" inputmode="tel" value="' + E(telJoli(f.telephone)) + '" placeholder="06 12 34 56 78" style="text-align:left;padding:0 12px;height:48px"></label>' +
       '<div class="col" style="gap:6px"><span class="soft" style="font-size:13px;font-weight:600">D’où il vient</span><div class="row" style="gap:6px;flex-wrap:wrap">' + SOURCES.map(function (x) { return '<button class="chip' + (f.source === x ? ' on' : '') + '" data-act="cfsrc" data-v="' + E(x) + '">' + E(x) + '</button>'; }).join('') + '</div></div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + champ('anniversaire', 'Anniversaire', 'JJ/MM') + champ('bilan_prevu', 'Bilan santé prévu le', '', 'date') + '</div>' +
+      champ('bilan_prevu', 'Bilan santé prévu le', '', 'date') +
       '<button class="btn" data-act="cfsave">ENREGISTRER</button></main>';
   }
-  function lireCF() { root.querySelectorAll('[data-cf]').forEach(function (el) { st.cf[el.getAttribute('data-cf')] = el.value.trim(); }); }
+  function lireCF() { root.querySelectorAll('[data-cf]').forEach(function (el) { var k = el.getAttribute('data-cf'); st.cf[k] = k === 'telephone' ? telBrut(el.value) : el.value.trim(); }); }
+  /* Téléphone : on garde les chiffres seuls ; les espaces ne sont que de l'affichage. */
+  function telBrut(v) { var x = String(v || '').trim(); return (x.charAt(0) === '+' ? '+' : '') + x.replace(/\D/g, ''); }
+  function telSaisie(v) { var b = telBrut(v), plus = b.charAt(0) === '+', d = plus ? b.slice(1) : b; return (plus ? '+' : '') + d.replace(/(\d{2})(?=\d)/g, '$1 '); }
+  function annivSaisie(v) { var d = String(v || '').replace(/\D/g, '').slice(0, 4); return d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; }
   function vBilanSante() {
     var c = contactById(st.pid), bs = st.bs;
     var qs = BS_Q.map(function (q) {
@@ -623,14 +629,16 @@
     var dejaLead = c.statut === 'lead' && !!c.bilan;
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bsclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(nomComplet(c)) + '</a>' +
       '<div class="col"><span class="over">' + (c.statut === 'lead' ? 'Lead' : 'Prospect') + ' · ' + S.dateLongue(S.parse(c.bilan_date || S.iso(S.today()))) + ' · en salle</span><span class="h1">Bilan santé gratuit</span></div>' +
-      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + qs + '</div>' +
+      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' +
+        '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px"><span style="font-size:16px;font-weight:600;line-height:1.4">Ta date d’anniversaire</span><input class="field" id="bs_anniv" data-fmt="anniv" inputmode="numeric" value="' + E(bs.anniv || '') + '" placeholder="JJ/MM" style="width:120px;height:48px;font-size:17px;font-weight:700"></div>' +
+        qs + '</div>' +
       '<div class="card" style="gap:12px"><span class="h3">Ce que je lui propose</span><div class="row" style="gap:6px;flex-wrap:wrap">' + OFFRES.map(function (x) { return '<button class="chip' + (bs.offre === x ? ' on' : '') + '" data-act="bsoffre" data-v="' + E(x) + '">' + E(x) + '</button>'; }).join('') + '</div>' +
       '<div class="between" style="border-top:1px solid var(--line);padding-top:10px"><span class="soft" style="font-size:13px">Abonné On-Air</span><div class="row" style="gap:6px">' + ['Oui', 'Non'].map(function (x) { return '<button class="chip' + (bs.onair === x ? ' on' : '') + '" data-act="bsonair" data-v="' + x + '" style="height:36px">' + x + '</button>'; }).join('') + '</div></div></div>' +
       (dejaLead ? '' : '<div class="card swcard' + (bs.lead ? ' on' : '') + '"><span class="col" style="gap:3px"><span style="font-size:15px;font-weight:700">Passer en lead</span><span class="muted" style="font-size:12px">' + (bs.lead ? 'Il passe dans tes leads : relances J+2 et J+7' : 'Il reste prospect : rappel dans 30 jours') + '</span></span>' +
         '<button class="switch' + (bs.lead ? ' on' : '') + '" data-act="bslead" role="switch" aria-checked="' + bs.lead + '" aria-label="Passer en lead"><i></i></button></div>') +
       '<button class="btn" data-act="bssave">' + (dejaLead ? 'ENREGISTRER' : 'TERMINER LE BILAN') + '</button></main>';
   }
-  function lireBS() { root.querySelectorAll('[data-bs]').forEach(function (el) { var k = el.getAttribute('data-bs'); (st.bs.r[k] = st.bs.r[k] || {}).t = el.value; }); }
+  function lireBS() { var an = document.getElementById('bs_anniv'); if (an) st.bs.anniv = an.value.trim(); root.querySelectorAll('[data-bs]').forEach(function (el) { var k = el.getAttribute('data-bs'); (st.bs.r[k] = st.bs.r[k] || {}).t = el.value; }); }
   /* Écriture locale immédiate, puis envoi au script. */
   function ajouterAction(id, type, detail) {
     var a = { contact_id: id, type: type, date: S.iso(S.today()), detail: detail || '' };
@@ -697,7 +705,7 @@
         ajouterAction(id, v); toast('Noté'); render(); break;
       case 'bsopen':
         var cb = contactById(st.pid), lu0 = {}; try { lu0 = JSON.parse(cb.bilan || '{}') || {}; } catch (x) { lu0 = {}; }
-        st.bs = { r: lu0, offre: cb.offre || '', onair: cb.onair || '', lead: true }; st.view = 'bsante'; window.scrollTo(0, 0); render(); break;
+        st.bs = { r: lu0, offre: cb.offre || '', onair: cb.onair || '', lead: true, anniv: cb.anniversaire || '' }; st.view = 'bsante'; window.scrollTo(0, 0); render(); break;
       case 'bsclose': st.view = 'contact'; window.scrollTo(0, 0); render(); break;
       case 'bsnote': lireBS(); var kk = el.getAttribute('data-k'); (st.bs.r[kk] = st.bs.r[kk] || {}).n = +v; var yy = window.scrollY; render(); window.scrollTo(0, yy); break;
       case 'bsoffre': lireBS(); st.bs.offre = st.bs.offre === v ? '' : v; var y3 = window.scrollY; render(); window.scrollTo(0, y3); break;
@@ -706,6 +714,7 @@
       case 'bssave':
         lireBS(); var cs = contactById(st.pid), dl = cs.statut === 'lead' && !!cs.bilan, passe = !dl && st.bs.lead;
         var jb = JSON.stringify(st.bs.r);
+        if ((st.bs.anniv || '') !== (cs.anniversaire || '')) { cs.anniversaire = st.bs.anniv; ecrireCt('coach.saveContact', { token: st.token, id: cs.id, anniversaire: st.bs.anniv || '' }); }
         cs.bilan = jb; cs.offre = st.bs.offre; cs.onair = st.bs.onair; if (!dl) cs.bilan_date = S.iso(S.today());
         if (passe) cs.statut = 'lead';
         if (!dl && st.ct) st.ct.actions.push({ contact_id: cs.id, type: 'bilan_fait', date: S.iso(S.today()), detail: passe ? 'lead' : '' });
@@ -766,6 +775,16 @@
   }
   function connecte(r) { st.token = r.token; try { localStorage.setItem('saga_coach', r.token); } catch (e) {} load(); }
 
+  root.addEventListener('input', function (ev) {
+    var el = ev.target, f = el.getAttribute && el.getAttribute('data-fmt');
+    if (!f) return;
+    var avant = el.value, pos = el.selectionStart, chiffresAvant = avant.slice(0, pos).replace(/\D/g, '').length;
+    var apres = f === 'tel' ? telSaisie(avant) : annivSaisie(avant);
+    if (apres === avant) return;
+    el.value = apres;
+    var i = 0, n = 0; while (i < apres.length && n < chiffresAvant) { if (/\d/.test(apres.charAt(i))) n++; i++; }
+    try { el.setSelectionRange(i, i); } catch (e) {}
+  });
   root.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && (ev.target.id === 'pw' || ev.target.id === 'pw2')) { var b = root.querySelector('[data-act=login],[data-act=create]'); if (b) b.click(); }
   });
