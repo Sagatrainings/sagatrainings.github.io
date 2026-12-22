@@ -269,7 +269,7 @@
     var duJour = S.parDate(m, ss.filter(function (s) { var pd = S.datePrevue(m, s); return pd && S.iso(pd) === st.jour; }));
     var premier = -1; duJour.forEach(function (s, i) { if (premier < 0 && !S.faite(m, s)) premier = i; });
     var cartes = duJour.map(function (s, i) {
-      var done = S.faite(m, s), late = !done && st.jour < isoT, first = i === premier && st.jour >= isoT;
+      var done = S.faite(m, s), late = !done && st.jour < isoT, first = i === premier && st.jour === isoT;
       var over = (duJour.length > 1 ? 'Séance ' + (i + 1) + ' sur ' + duJour.length : (done ? 'Faite' : late ? 'À rattraper' : st.jour === isoT ? 'Aujourd’hui' : 'Prévue'));
       return '<a href="#" class="scard' + (first ? ' first' : done ? ' done' : late ? ' late' : '') + '" data-act="seance" data-v="' + E(s.id) + '">' +
         '<span class="col" style="gap:3px;min-width:0"><span class="sover">' + E(over) + '</span><span class="oswald" style="font-size:21px;line-height:1.15">' + E(s.nom) + '</span><span class="ssub">' + E(seanceTexte(s)) + '</span></span>' +
