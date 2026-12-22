@@ -209,6 +209,11 @@
     histo();
   }
 
+  S.swipeRetour(root, function () { return st.lastPos && st.lastPos.lvl > 0 && !st.adj; }, function () {
+    if (histo.profondeur() > 0) { history.back(); return; }
+    st.view = { bilan: st.bdRetour || 'fiche', bilans: 'fiche', bsante: 'contact', cform: st.cf && st.cf.id ? 'contact' : 'liste' }[st.view] || 'liste';
+    window.scrollTo(0, 0); render();
+  });
   var histo = S.historique({
     key: function () { return st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.pid || '') + '|' + (st.adj ? st.adj.msgId : '') + '|' + (st.view === 'bilan' && st.bd ? st.bd.date : '') + (st.view === 'bilans' ? st.cmpSaga : ''); },
     snap: function () { return { view: st.view, tab: st.tab, cid: st.cid, pid: st.pid, adj: st.adj, bd: st.bd, cmpSaga: st.cmpSaga, cf: st.cf, bs: st.bs }; },

@@ -148,6 +148,12 @@
     histo();
   }
 
+  S.swipeRetour(root, function () { return st.lastPos && st.lastPos.lvl > 0 && !tuto; }, function () {
+    if (histo.profondeur() > 0) { history.back(); return; }
+    var parent = { seance: 'semaine', passee: 'historique', workout: 'seance' }[st.view] || 'accueil';
+    if (st.view === 'workout') stopTimer();
+    st.view = parent; window.scrollTo(0, 0); render();
+  });
   var histo = S.historique({
     key: function () { return st.view + '|' + (st.histWeek || '') + '|' + (st.view === 'seance' ? st.seanceId : '') + '|' + (st.sheet ? st.sheet.type + (st.sheet.id || '') : ''); },
     snap: function () { return { view: st.view, histWeek: st.histWeek, sheet: st.sheet, run: st.run, seanceId: st.seanceId }; },
@@ -510,6 +516,12 @@
   function xBtn() { return '<button class="x" data-act="close" aria-label="Fermer">' + ic('x', 18, '#fff', 2.2) + '</button>'; }
   function findEx(id) { return st.m.raw.exercices.filter(function (e) { return e.id === id; })[0]; }
 
+  function aliments(jt) {
+    return jt ? String(jt.contenu).split(/\s*[·\n]\s*/).filter(Boolean).map(function (x) {
+      var q = x.match(/^((?:\d+(?:[.,]\d+)?|½|¼|¾)\s*(?:kg|g|ml|cl|l)?)\s+(?:de |d’|d')?(.*)$/i);
+      return q ? [q[2].charAt(0).toUpperCase() + q[2].slice(1), q[1]] : [x.charAt(0).toUpperCase() + x.slice(1), ''];
+    }) : [];
+  }
   /* Suivi : la semaine (repas et habitudes, jours passés corrigeables), plan alimentaire, habitudes */
   function vNutrition() {
     var m = st.m, t = S.today(), cur = S.semaineCourante(m, t), lun = S.lundi(m, cur), isoT = S.iso(t);
@@ -535,8 +547,12 @@
         return '<button class="gcell ' + (on ? 'hon' : '') + '" data-act="habd" data-id="' + iso + '#' + h.n + '" aria-pressed="' + on + '" aria-label="' + E(h.label) + ' ' + iso + '">' + (on ? ic('check', 13, '#fff', 3) : '') + '</button>';
       });
     }).join('');
+    /* Plan alimentaire affiché en entier : un bloc par repas, aliments en liste à puces, quantités à droite. */
     var plan = m.repasNoms.map(function (nom, i) {
-      return '<button class="tile" data-act="meal" data-id="' + isoT + '#' + (i + 1) + '" style="background:transparent;border:none;border-top:1px solid var(--line);border-radius:0;padding:12px 2px"><span style="font-weight:700;font-size:14px">' + E(nom) + '</span>' + ic('chev', 18, 'var(--soft)', 2.2) + '</button>';
+      var jt = m.journee.filter(function (j) { return String(j.repas).toLowerCase() === nom.toLowerCase(); })[0] || m.journee[i];
+      var al = aliments(jt);
+      return '<div class="pmeal"><button class="pmhead" data-act="meal" data-id="' + isoT + '#' + (i + 1) + '"><span class="pmnum">' + (i + 1) + '</span><span class="oswald" style="font-size:17px;flex:1;text-align:left">' + E(nom) + '</span><span class="pmnote">Note ' + ic('chev', 14, 'var(--soft)', 2.4) + '</span></button>' +
+        (al.length ? '<ul class="pmlist">' + al.map(function (a) { return '<li><span>' + E(a[0]) + '</span>' + (a[1] ? '<b>' + E(a[1]) + '</b>' : '') + '</li>'; }).join('') + '</ul>' : '<span class="muted" style="font-size:12px;padding:0 0 4px 34px">À venir</span>') + '</div>';
     }).join('');
     var habs = m.habActives.map(function (h) { return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:700">' + E(h.label) + '</span><span class="soft">' + E(h.objectif) + '</span></div>'; }).join('');
     return '<main class="screen"><div class="col"><span class="over">Semaine ' + (((cur - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Suivi</span></div>' +
@@ -544,7 +560,7 @@
       (m.bilansSem[cur] ? '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">Envoyé à Geoffrey</span></span><span class="okdot" style="width:26px;height:26px">' + ic('check', 14, '#fff', 3) + '</span></div>'
         : S.bilanOuvert(m, t) ? '<a href="#" data-act="bilan" data-v="nutrition" class="card" style="background:var(--red);flex-direction:row;justify-content:space-between;align-items:center"><span class="col"><span class="over" style="color:#fff">À faire ce week-end</span><span class="oswald" style="font-size:19px">TON BILAN DE LA SEMAINE</span></span>' + ic('chev', 24, '#fff', 2.2) + '</a>'
         : '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700;color:var(--soft)">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">S\'ouvre samedi</span></span>' + ic('lock', 18, 'var(--grey)') + '</div>') +
-      (m.sansRepas ? '' : '<div class="card" style="gap:0;padding-bottom:4px"><span class="h3" style="padding-bottom:8px">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>') +
+      (m.sansRepas ? '' : '<div class="card" style="gap:12px"><span class="h3">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>') +
       '<div class="card" style="gap:8px"><div class="between"><span class="h3">Tes habitudes</span><a href="#" data-act="habopen" class="soft" style="font-size:12px;text-decoration:underline">Modifier</a></div>' + (habs || '<span class="muted" style="font-size:13px">Aucune habitude pour l\'instant.</span>') + '</div></main>';
   }
 

@@ -267,3 +267,12 @@ html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transitio
 .voirbtn{height:38px;border-radius:19px;border:none;background:var(--red);color:#fff;font-size:13px;font-weight:700;letter-spacing:.5px;display:flex;align-items:center;gap:6px;padding:0 15px 0 13px;flex-shrink:0;position:relative;box-shadow:0 4px 14px rgba(217,37,37,.35)}
 .voirbtn .vdot{position:absolute;top:-2px;right:-2px;width:11px;height:11px;border-radius:50%;background:#3DBE7A;border:2px solid var(--card)}
 .vidbox{max-height:40vh}
+/* Plan alimentaire en entier (Suivi) */
+.pmeal{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.pmhead{display:flex;align-items:center;gap:10px;background:none;border:none;padding:0;color:#fff;width:100%}
+.pmnum{width:24px;height:24px;border-radius:50%;background:var(--red);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pmnote{font-size:11px;color:var(--soft);font-weight:600;display:flex;align-items:center;gap:2px}
+.pmlist{list-style:none;margin:0;padding:0 0 2px 34px;display:flex;flex-direction:column;gap:7px}
+.pmlist li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;line-height:1.35;position:relative}
+.pmlist li::before{content:'';position:absolute;left:-16px;top:.5em;width:6px;height:6px;border-radius:50%;background:var(--red)}
+.pmlist li b{font-weight:700;color:#3DBE7A;white-space:nowrap}

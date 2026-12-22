@@ -217,6 +217,24 @@
   /* Transitions entre écrans (22/12/2026) : glissé latéral entre onglets, glissé « pousser » vers un écran plus profond,
      « retirer » au retour. pos = { lvl: profondeur, idx: rang de l'onglet, key: écran }. View Transitions si le navigateur
      les connaît (l'ancien écran sort pendant que le nouveau entre), sinon animation d'entrée seule. */
+  /* Glisser le doigt sur le côté pour revenir à l'écran précédent (écrans profonds seulement).
+     On laisse les bords de l'écran au geste natif du téléphone, et on ignore les zones qui défilent en largeur. */
+  S.swipeRetour = function (el, peutRevenir, retour) {
+    var x0 = 0, y0 = 0, t0 = 0, actif = false;
+    el.addEventListener('touchstart', function (ev) {
+      var t = ev.touches[0]; actif = false;
+      if (ev.touches.length !== 1 || !peutRevenir()) return;
+      if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+      var n = ev.target;
+      while (n && n !== el) { if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return; if (/INPUT|TEXTAREA|SELECT/.test(n.tagName)) return; n = n.parentNode; }
+      x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); actif = true;
+    }, { passive: true });
+    el.addEventListener('touchend', function (ev) {
+      if (!actif) return; actif = false;
+      var t = ev.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.5 && Date.now() - t0 < 700 && !document.querySelector('.overlay')) retour();
+    }, { passive: true });
+  };
   /* Fermeture d'un volet : il redescend avant que l'écran soit redessiné. */
   S.fermerPuis = function (root, ferme, suite) {
     clearTimeout(S._fermeT);
@@ -417,7 +435,7 @@
       if (i < 0 || i >= stack.length) i = 0;
       idx = i; o.restore(stack[i].s);
     });
-    return function () {
+    var f = function () {
       var k = o.key();
       if (!started) { started = true; stack = [{ k: k, s: o.snap() }]; idx = 0; try { history.replaceState({ saga: 0 }, ''); } catch (e) {} return; }
       if (k === stack[idx].k) { stack[idx].s = o.snap(); return; }
@@ -425,5 +443,7 @@
       stack = stack.slice(0, idx + 1); stack.push({ k: k, s: o.snap() }); idx++;
       try { history.pushState({ saga: idx }, ''); } catch (e) {}
     };
+    f.profondeur = function () { return idx; };
+    return f;
   };
 })();
