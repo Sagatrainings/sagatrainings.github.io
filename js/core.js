@@ -214,6 +214,40 @@
       .map(function (l) { return l.split('|').map(function (x) { return x.trim(); }); });
   };
 
+  /* Transitions entre écrans (22/12/2026) : glissé latéral entre onglets, glissé « pousser » vers un écran plus profond,
+     « retirer » au retour. pos = { lvl: profondeur, idx: rang de l'onglet, key: écran }. View Transitions si le navigateur
+     les connaît (l'ancien écran sort pendant que le nouveau entre), sinon animation d'entrée seule. */
+  /* Fermeture d'un volet : il redescend avant que l'écran soit redessiné. */
+  S.fermerPuis = function (root, ferme, suite) {
+    clearTimeout(S._fermeT);
+    var ov = ferme && root.querySelector('.overlay');
+    if (!ov || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { suite(); return; }
+    ov.classList.add('out');
+    S._fermeT = setTimeout(suite, 200);
+  };
+  S.anime = function (root, prev, next, apply) {
+    var dir = '';
+    if (prev && next && prev.key !== next.key) {
+      if (next.lvl === prev.lvl && next.idx !== prev.idx && next.lvl === 0) dir = next.idx > prev.idx ? 'right' : 'left';
+      else dir = next.lvl < prev.lvl ? 'pop' : 'push';
+    }
+    var calme = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!dir || calme) { apply(); return; }
+    var html = document.documentElement;
+    if (document.startViewTransition) {
+      html.setAttribute('data-vt', dir);
+      try {
+        var t = document.startViewTransition(function () { root.classList.add('static'); apply(); });
+        var fin = function () { html.removeAttribute('data-vt'); };
+        t.finished.then(fin, fin);
+        return;
+      } catch (e) { html.removeAttribute('data-vt'); }
+    }
+    apply();
+    root.setAttribute('data-enter', dir);
+    clearTimeout(S._enterT); S._enterT = setTimeout(function () { root.removeAttribute('data-enter'); }, 400);
+  };
+
   S.RPE = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
   /* Choix du RPE (série par série) : du plus dur au plus facile, avec les reps en réserve. */
   S.RPE_CHOIX = [['10', 'Rien de plus', 'Maximal'], ['9,5', 'Peut-être 1 rep', 'Presque max'], ['9', '1 rep en réserve', 'Très dur'], ['8,5', '1 à 2 reps', 'Dur +'],

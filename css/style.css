@@ -223,3 +223,42 @@ textarea.field{height:auto;text-align:left;padding:12px;resize:none;line-height:
 .switch i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s ease}
 .switch.on{background:#3DBE7A}
 .switch.on i{left:25px}
+
+/* Transitions entre écrans (22/12/2026) : onglets = glissé latéral, écran plus profond = poussé depuis la droite, retour = l'inverse */
+@keyframes vtOutL{to{transform:translateX(-22%);opacity:0}}
+@keyframes vtOutR{to{transform:translateX(22%);opacity:0}}
+@keyframes vtInR{from{transform:translateX(22%);opacity:0}}
+@keyframes vtInL{from{transform:translateX(-22%);opacity:0}}
+@keyframes vtPushIn{from{transform:translateX(100%)}}
+@keyframes vtPushOut{to{transform:translateX(-28%);opacity:.5}}
+@keyframes vtPopOut{to{transform:translateX(100%)}}
+@keyframes vtPopIn{from{transform:translateX(-28%);opacity:.5}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.32s;animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both;mix-blend-mode:normal}
+::view-transition-image-pair(root){isolation:auto}
+html[data-vt=right]::view-transition-old(root){animation-name:vtOutL}
+html[data-vt=right]::view-transition-new(root){animation-name:vtInR}
+html[data-vt=left]::view-transition-old(root){animation-name:vtOutR}
+html[data-vt=left]::view-transition-new(root){animation-name:vtInL}
+html[data-vt=push]::view-transition-old(root){animation-name:vtPushOut}
+html[data-vt=push]::view-transition-new(root){animation-name:vtPushIn;box-shadow:-12px 0 30px rgba(0,0,0,.35)}
+html[data-vt=pop]::view-transition-old(root){animation-name:vtPopOut;z-index:2;box-shadow:-12px 0 30px rgba(0,0,0,.35)}
+html[data-vt=pop]::view-transition-new(root){animation-name:vtPopIn}
+html[data-vt]{background:var(--bg)}
+/* La barre d'onglets reste en place pendant le glissé */
+html[data-vt=left] .nav,html[data-vt=right] .nav{view-transition-name:nav}
+html[data-vt=left]::view-transition-group(nav),html[data-vt=right]::view-transition-group(nav){animation:none}
+html[data-vt=left]::view-transition-old(nav),html[data-vt=right]::view-transition-old(nav){animation:none;opacity:0}
+html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transition-new(nav){animation:none}
+/* Sans View Transitions (anciens navigateurs) : entrée seule */
+#app[data-enter=right] .screen{animation:vtInR .3s cubic-bezier(.2,.8,.2,1)}
+#app[data-enter=left] .screen{animation:vtInL .3s cubic-bezier(.2,.8,.2,1)}
+#app[data-enter=push] .screen{animation:vtInR .3s cubic-bezier(.2,.8,.2,1)}
+#app[data-enter=pop] .screen{animation:vtInL .3s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}}
+@keyframes dimout{to{opacity:0}}
+@keyframes slidedown{to{transform:translateY(100%)}}
+#app .overlay.out{animation:dimout .2s ease forwards;pointer-events:none}
+#app .overlay.out .sheet{animation:slidedown .2s cubic-bezier(.4,0,1,1) forwards}
+/* Changement de jour (semaine) ou de semaine (fiche coach) : le contenu glisse */
+.glisse.gr{animation:vtInR .28s cubic-bezier(.2,.8,.2,1)}
+.glisse.gl{animation:vtInL .28s cubic-bezier(.2,.8,.2,1)}

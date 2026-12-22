@@ -185,21 +185,27 @@
 
   /* ---------- Rendu ---------- */
   function render() {
-    var key = st.view + '|' + st.tab + '|' + (st.cid || ''), sk = st.adj ? st.adj.msgId : '';
+    var key = st.view + '|' + st.tab + '|' + (st.cid || '') + '|' + (st.pid || ''), sk = st.adj ? st.adj.msgId : '';
+    var fermeVolet = !sk && st.lastSheet && key === st.lastKey;
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
-    if (st.view === 'bilan') root.innerHTML = vBilan();
-    else if (st.view === 'contact') root.innerHTML = vContact();
-    else if (st.view === 'cform') root.innerHTML = vContactForm();
-    else if (st.view === 'bsante') root.innerHTML = vBilanSante();
-    else if (st.view === 'bilans') root.innerHTML = vBilans();
-    else if (st.view === 'fiche') {
-      root.innerHTML = vFiche() + (st.adj ? vAdj() : '');
-      var sel = root.querySelector('[data-act=wk][data-v="' + st.wk + '"]');
-      if (sel && sel.scrollIntoView) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
-    }
-    else root.innerHTML = vListe();
+    var html;
+    if (st.view === 'bilan') html = vBilan();
+    else if (st.view === 'contact') html = vContact();
+    else if (st.view === 'cform') html = vContactForm();
+    else if (st.view === 'bsante') html = vBilanSante();
+    else if (st.view === 'bilans') html = vBilans();
+    else if (st.view === 'fiche') html = vFiche() + (st.adj ? vAdj() : '');
+    else html = vListe();
+    var prof = { fiche: 1, contact: 1, bilan: 2, bilans: 2, bsante: 2, cform: 2 };
+    var pos = { key: key, lvl: prof[st.view] || 0, idx: ['prospects', 'leads', 'clients', 'calendrier'].indexOf(st.tab) };
+    var avant = st.lastPos; st.lastPos = pos;
+    var vue = st.view;
+    S.fermerPuis(root, fermeVolet, function () { S.anime(root, avant, pos, function () {
+      root.innerHTML = html;
+      if (vue === 'fiche') { var sel = root.querySelector('[data-act=wk][data-v="' + st.wk + '"]'); if (sel && sel.scrollIntoView) sel.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+    }); });
     histo();
   }
 
@@ -384,7 +390,7 @@
     }).join('') + '</div>' : '';
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="back" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Tes clients</a>' +
       '<div class="col"><span class="h1" style="font-size:28px">' + E(nomComplet(m.c)) + '</span><span class="muted" style="font-size:13px">' + (S.daysBetween(m.debut, t) < 0 ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' + blocSaga(m, t) + '<span class="h3" style="font-size:17px;margin-top:4px">PROGRAMME</span>' +
-      '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none">' + chips + '</div>' + sum + repas + days + '</main>';
+      '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none">' + chips + '</div>' + '<div class="col glisse' + (st.wkAnim ? ' g' + st.wkAnim : '') + '" style="gap:14px">' + sum + repas + days + '</div></main>';
   }
 
   function carte(m, s, unread) {
@@ -723,7 +729,7 @@
         else ecrireCt('coach.saveBilanSante', { token: st.token, contact_id: cs.id, bilan: jb, offre: cs.offre, onair: cs.onair, lead: passe });
         break;
       case 'tab': st.tab = el.getAttribute('data-v'); render(); break;
-      case 'wk': st.wk = +el.getAttribute('data-v'); st.day = null; st.ex = null; render(); break;
+      case 'wk': var nwk = +el.getAttribute('data-v'); st.wkAnim = nwk > st.wk ? 'r' : nwk < st.wk ? 'l' : ''; st.wk = nwk; st.day = null; st.ex = null; render(); st.wkAnim = ''; break;
       case 'day': st.day = st.day === id ? null : id; st.ex = null; st.anim = id; render(); st.anim = null; break;
       case 'ex': st.ex = st.ex === id ? null : id; st.anim = id; render(); st.anim = null; break;
       case 'quick':

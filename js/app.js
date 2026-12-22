@@ -130,15 +130,22 @@
     else h = vAccueil();
     var full = v === 'workout' || v === 'planning' || v === 'bravo' || v === 'bilan' || v === 'seance';
     var key = v + '|' + (st.histWeek || '') + '|' + (v === 'seance' ? st.seanceId : ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
+    var onglets = ['accueil', 'semaine', 'nutrition', 'historique'], prof = { passee: 1, seance: 1, planning: 1, bilan: 1, workout: 2, bravo: 2 };
+    var pos = { key: key, lvl: prof[v] || 0, idx: onglets.indexOf(v) };
+    var fermeVolet = !sk && st.lastSheet && key === st.lastKey;
     root.classList.toggle('static', key === st.lastKey);
     root.classList.toggle('sheetstatic', !!sk && sk === st.lastSheet);
     st.lastKey = key; st.lastSheet = sk;
-    root.innerHTML = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
+    var avant = st.lastPos; st.lastPos = pos;
+    var html = h + (full ? '' : nav()) + (st.sheet ? vSheet() : '');
+    S.fermerPuis(root, fermeVolet, function () { S.anime(root, avant, pos, function () {
+      root.innerHTML = html;
+      if (v === 'bravo') setTimeout(function () { var b = document.getElementById('bbar'); if (b && st.bravo) b.style.width = st.bravo.apres.toFixed(1) + '%'; }, 60);
+      if (tuto) tutoAfficher(); else tutoVerifier();
+    }); });
     st.anim = null;
-    if (v === 'bravo') setTimeout(function () { var b = document.getElementById('bbar'); if (b && st.bravo) b.style.width = st.bravo.apres.toFixed(1) + '%'; }, 60);
     try { if (['accueil', 'semaine', 'seance', 'nutrition', 'historique', 'passee'].indexOf(v) >= 0) sessionStorage.setItem('sagaVue', JSON.stringify({ v: v, w: st.histWeek, s: st.seanceId })); } catch (e) {}
     histo();
-    if (tuto) tutoAfficher(); else tutoVerifier();
   }
 
   var histo = S.historique({
@@ -273,8 +280,8 @@
     return '<main class="screen"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Saga ' + p.saga + ' · semaine ' + p.semaineSaga + '</span><span class="h1">Ta semaine</span></div>' +
       (ss.length ? '<span class="soft" style="font-size:12px;font-weight:600">' + faites + ' / ' + ss.length + ' faites</span>' : '') + '</div>' +
       '<div class="col" style="gap:8px"><div class="days7">' + days + '</div>' + lockLine + '</div>' +
-      '<div class="col" style="gap:2px"><span class="over">' + (st.jour === isoT ? 'Aujourd’hui' : st.jour < isoT ? 'Passé' : 'À venir') + '</span><span class="oswald" style="font-size:22px">' + S.dateLongue(jour).toUpperCase() + '</span></div>' +
-      cartes + placer + '</main>';
+      '<div class="col glisse' + (st.jourAnim ? ' g' + st.jourAnim : '') + '" style="gap:14px"><div class="col" style="gap:2px"><span class="over">' + (st.jour === isoT ? 'Aujourd’hui' : st.jour < isoT ? 'Passé' : 'À venir') + '</span><span class="oswald" style="font-size:22px">' + S.dateLongue(jour).toUpperCase() + '</span></div>' +
+      cartes + '</div>' + placer + '</main>';
   }
 
   function estAujourdhui(s) { var d = S.datePrevue(st.m, s); return d && S.iso(d) === S.iso(S.today()); }
@@ -896,7 +903,7 @@
         st.view = st.bilanRetour || 'accueil'; window.scrollTo(0, 0); render(); toast('Bilan envoyé à Geoffrey');
         save('client.saveBilanSemaine', { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids }); break;
       case 'seance': stopTimer(); st.view = 'seance'; st.seanceId = v; st.sheet = null; window.scrollTo(0, 0); render(); break;
-      case 'jour': st.jour = v; render(); break;
+      case 'jour': st.jourAnim = v > st.jour ? 'r' : v < st.jour ? 'l' : ''; st.jour = v; render(); st.jourAnim = ''; break;
       case 'rpeopen':
         if (v === 'wod') st.sheet = { type: 'rpe', wod: true };
         else { var inp = root.querySelectorAll('.srow[data-key="' + v + '"] .sin'); Array.prototype.forEach.call(inp, function (x) { var d0 = st.ser[v] = st.ser[v] || {}; d0[x.getAttribute('data-k')] = x.value; }); st.sheet = { type: 'rpe', id: v }; }
