@@ -379,7 +379,7 @@
   /* Un seul bouton par exercice, bien visible : vidéo, consigne et note dans le même volet. */
   function boutonVoir(e) {
     var noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
-    return '<button class="voirbtn" data-act="voir" data-id="' + E(e.id) + '" aria-label="Vidéo, consigne et note"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Voir' + (noted ? '<i class="vdot"></i>' : '') + '</button>';
+    return '<button class="voirbtn" data-act="voir" data-id="' + E(e.id) + '" aria-label="Vidéo, consigne et note"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Vidéo · Note' + (noted ? '<i class="vdot"></i>' : '') + '</button>';
   }
   function noteLien() { return ''; }
   function vSeance() {
@@ -502,7 +502,7 @@
     /* ▶ : vidéo et consigne seulement. « + Note » : la note seule, champ prêt à écrire. */
     if (type === 'exercice') bloc = '<div class="vidbox"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>La vidéo du mouvement arrive bientôt</span></div>' + bloc;
     body = tete + bloc + notes +
-      '<div class="seg"><button data-act="target" data-v="moi" class="' + (st.target === 'moi' ? 'on' : '') + '">Note pour moi</button><button data-act="target" data-v="coach" class="' + (st.target === 'coach' ? 'on' : '') + '">Message au coach</button></div>' +
+      '<div class="seg"><button data-act="target" data-v="moi" class="' + (st.target === 'moi' ? 'on' : '') + '">Note pour moi</button><button data-act="target" data-v="coach" class="' + (st.target === 'coach' ? 'on' : '') + '">Note pour le coach</button></div>' +
       '<textarea class="field" id="note" rows="3" placeholder="' + E(ph) + '">' + E(sh.draft || '') + '</textarea>' +
       '<button class="btn" data-act="sendnote" data-type="' + type + '" data-id="' + E(id) + '">ENREGISTRER</button>';
     return overlay(body);
@@ -716,7 +716,7 @@
     if (v === 'seance') {
       var row = qa('.srow').filter(function (r) { return !r.classList.contains('done'); })[0];
       return [
-        [q('.voirbtn') && q('.voirbtn').closest('.between'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur « Voir ». Tu peux aussi m’y laisser un message.'],
+        [q('.voirbtn') && q('.voirbtn').closest('.between'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur « Vidéo · Note ». Tu peux aussi m’y laisser une note.'],
         [row, 'Les kg et les reps sont déjà remplis, d’après ton max ou ta dernière séance. Tu as fait autre chose ? Corrige : c’est ce qui me permet d’ajuster.'],
         [row && row.querySelector('.srpe'), 'Puis choisis ton RPE : combien de reps il te restait en réserve. La série passe au vert, elle est validée.'],
         [q('.sfoot'), 'Les WOD s’ouvrent dans leur propre écran, avec le chrono. À la fin, valide ta séance ici.']
