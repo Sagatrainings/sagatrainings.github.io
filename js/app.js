@@ -336,11 +336,10 @@
   }
   function enteteExo(e, titre, lab) {
     var c = S.cible(e.cible), force = estForce(e), noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
-    return '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px;min-width:0"><span class="row" style="gap:8px;flex-wrap:wrap">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
+    return '<div class="col" style="gap:4px"><div class="between" style="gap:10px"><span class="row" style="gap:8px;flex-wrap:wrap;min-width:0">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
       '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (force ? 'force' : 'muscu') + '">' + (force ? 'Force' : 'Muscu') + '</span></span>' +
-      '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:var(--red)">@' + E(c.rpe) + '</span>' : '') + '</span></span>' +
       boutonVoir(e) + '</div>' +
-      (noted ? '' : '');
+      '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:var(--red)">@' + E(c.rpe) + '</span>' : '') + '</span></div>';
   }
   function carteGroupe(g, idx) {
     var m = st.m;
@@ -367,9 +366,9 @@
     var titre = g.ex.length > 1 ? S.nomBase(e0.nom).base : e0.nom;
     if (g.ex.length > 1) {
       var forceG = g.ex.some(estForce);
-      head = '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px"><span class="row" style="gap:8px"><span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (forceG ? 'force' : 'muscu') + '">' + (forceG ? 'Force' : 'Muscu') + '</span></span>' +
-        g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</span>' +
-        boutonVoir(e0) + '</div>';
+      head = '<div class="col" style="gap:4px"><div class="between" style="gap:10px"><span class="row" style="gap:8px;flex-wrap:wrap;min-width:0"><span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (forceG ? 'force' : 'muscu') + '">' + (forceG ? 'Force' : 'Muscu') + '</span></span>' +
+        boutonVoir(e0) + '</div>' +
+        g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</div>';
     } else head = enteteExo(e0, titre);
     var consignes = g.ex.map(function (e) { return e.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
     return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
@@ -716,7 +715,7 @@
     if (v === 'seance') {
       var row = qa('.srow').filter(function (r) { return !r.classList.contains('done'); })[0];
       return [
-        [q('.voirbtn') && q('.voirbtn').closest('.between'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur « Vidéo · Note ». Tu peux aussi m’y laisser une note.'],
+        [q('.voirbtn') && q('.voirbtn').closest('.col'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur « Vidéo · Note ». Tu peux aussi m’y laisser une note.'],
         [row, 'Les kg et les reps sont déjà remplis, d’après ton max ou ta dernière séance. Tu as fait autre chose ? Corrige : c’est ce qui me permet d’ajuster.'],
         [row && row.querySelector('.srpe'), 'Puis choisis ton RPE : combien de reps il te restait en réserve. La série passe au vert, elle est validée.'],
         [q('.sfoot'), 'Les WOD s’ouvrent dans leur propre écran, avec le chrono. À la fin, valide ta séance ici.']
