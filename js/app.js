@@ -495,7 +495,7 @@
         var q = x.match(/^((?:\d+(?:[.,]\d+)?|½|¼|¾)\s*(?:kg|g|ml|cl|l)?)\s+(?:de |d’|d')?(.*)$/i);
         return '<div class="between" style="font-size:14px;border-top:1px solid var(--line);padding:9px 0 0"><span style="font-weight:600">' + E(q ? q[2].charAt(0).toUpperCase() + q[2].slice(1) : x.charAt(0).toUpperCase() + x.slice(1)) + '</span><span style="font-weight:700;color:' + (q ? '#3DBE7A' : 'var(--grey)') + '">' + E(q ? q[1] : '—') + '</span></div>';
       }).join('') : '';
-      bloc = '<div class="card" style="gap:9px">' + (items || '<span class="muted" style="font-size:13px">Ton plan arrive bientôt.</span>') + '</div>';
+      bloc = ''; // le plan est affiché en entier dans Suivi : le volet ne sert qu'aux notes
     }
     var notes = m.msgs.filter(function (x) { return x.type_cible === type && x.cible_id === id; }).slice(-3).map(function (x) {
       return '<div class="card" style="gap:4px;background:var(--bg)"><span class="over" style="font-size:10px">' + (x.destinataire === 'coach' ? 'Ton message au coach' : 'Ta note') + ' · ' + S.dateCourte(S.parse(x.date)) + '</span><span style="font-size:13px">' + E(x.texte) + '</span>' +
