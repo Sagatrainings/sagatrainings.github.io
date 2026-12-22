@@ -1,6 +1,6 @@
 /* Saga Trainings — service worker : garde l'interface en cache, les données passent toujours par le réseau. */
-var CACHE = 'saga-v46';
-var SHELL = ['/app/', '/css/style.css?v=46', '/js/config.js?v=46', '/js/core.js?v=46', '/js/app.js?v=46', '/img/v2/icon-192.png', '/img/v2/apple-touch-icon.png', '/coach/', '/js/coach.js?v=46'];
+var CACHE = 'saga-v47';
+var SHELL = ['/app/', '/css/style.css?v=47', '/js/config.js?v=47', '/js/core.js?v=47', '/js/app.js?v=47', '/img/v2/icon-192.png', '/img/v2/apple-touch-icon.png', '/coach/', '/js/coach.js?v=47'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
