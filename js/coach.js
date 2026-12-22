@@ -56,17 +56,27 @@
 
   /* ---------- Calculs coach ---------- */
   function nonLus(m) { return m.msgs.filter(function (x) { return x.destinataire === 'coach' && x.lu !== 'oui'; }); }
-  function alertes(m) {
-    var t = S.today(), cur = S.semaineCourante(m, t), out = [];
-    if (S.daysBetween(m.debut, t) < 0) return out;
-    var retard = S.enRetard(m, t);
-    if (retard.length) out.push(['Entraînement', retard.length + ' séance' + (retard.length > 1 ? 's' : '') + ' en retard']);
-    var sc = S.scoreSemaine(m, cur, t);
-    if (!m.sansRepas && sc.ecarts > sc.autorises) out.push(['Alimentation', sc.ecarts + ' écarts sur ' + sc.autorises]);
-    var ref = sc.possibles ? sc : (cur > 1 ? S.scoreSemaine(m, cur - 1, t) : null);
-    if (ref && ref.possibles && ref.habitudes < 0.8) out.push(['Habitudes', Math.round(ref.habitudes * 100) + ' % ' + (ref === sc ? 'cette semaine' : 'la semaine dernière')]);
-    return out;
+  /* Adhérence : ce qui était dû jusqu'à aujourd'hui (séances 60 · repas 25 · habitudes 15 ; sans repas : 80 · 20). */
+  function adherence(m, n, t) {
+    if (n < 1) return null;
+    var fin = S.addDays(S.lundi(m, n), 7), sc = S.scoreSemaine(m, n, t);
+    var dues = S.seancesSemaine(m, n).filter(function (s) {
+      if (S.faite(m, s)) return true;
+      var d = S.datePrevue(m, s); return d ? d < t : t >= fin;
+    });
+    var parts = [];
+    if (dues.length) parts.push([m.sansRepas ? 80 : 60, dues.filter(function (s) { return S.faite(m, s); }).length / dues.length]);
+    if (!m.sansRepas && sc.joursComptes) parts.push([25, sc.okRepas / (sc.joursComptes * m.nRepas)]);
+    if (sc.possibles) parts.push([m.sansRepas ? 20 : 15, sc.coches / sc.possibles]);
+    var p = 0, v = 0; parts.forEach(function (x) { p += x[0]; v += x[0] * x[1]; });
+    return p ? Math.round(v / p * 100) : null;
   }
+  function suivi(m) {
+    var t = S.today(), cur = S.semaineCourante(m, t);
+    if (S.daysBetween(m.debut, t) < 0) return { retard: 0, adh: null, prev: null };
+    return { retard: S.enRetard(m, t).length, adh: adherence(m, cur, t), prev: cur > 1 ? adherence(m, cur - 1, t) : null };
+  }
+  function couleurAdh(a) { return a === null ? 'var(--grey)' : a >= 80 ? '#3DBE7A' : a >= 50 ? '#F0A23B' : '#FF6B6B'; }
   function client() { return st.clients.filter(function (c) { return c.c.id === st.cid; })[0]; }
   function exById(m, id) { return m.raw.exercices.filter(function (e) { return e.id === id; })[0]; }
   function seanceById(m, id) { return m.seances.filter(function (s) { return s.id === id; })[0]; }
@@ -299,20 +309,32 @@
 
   function vListe() {
     var t = S.today();
-    var rows = st.clients.map(function (m) { return { m: m, a: alertes(m), u: nonLus(m).length }; });
-    rows.sort(function (x, y) { return ((y.a.length || y.u) ? 1 : 0) - ((x.a.length || x.u) ? 1 : 0) || x.m.c.prenom.localeCompare(y.m.c.prenom); });
-    var flagged = rows.filter(function (r) { return r.a.length || r.u; }).length;
+    var rows = st.clients.map(function (m) { return { m: m, s: suivi(m), u: nonLus(m).length }; });
+    rows.sort(function (x, y) {
+      return y.s.retard - x.s.retard || y.u - x.u || (x.s.adh === null ? 101 : x.s.adh) - (y.s.adh === null ? 101 : y.s.adh) || x.m.c.prenom.localeCompare(y.m.c.prenom);
+    });
+    var totR = 0, totU = 0; rows.forEach(function (r) { totR += r.s.retard; totU += r.u; });
+    var resume = [];
+    if (totR) resume.push(totR + ' séance' + (totR > 1 ? 's' : '') + ' en retard');
+    if (totU) resume.push(totU + ' message' + (totU > 1 ? 's' : ''));
     var cards = rows.map(function (r) {
-      var m = r.m, cur = S.semaineCourante(m, t), avant = S.daysBetween(m.debut, t) < 0, flag = r.a.length || r.u;
-      return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="card" style="gap:8px;border:2px solid ' + (flag ? 'var(--red)' : 'transparent') + ';' + (flag ? '' : 'opacity:.8') + '">' +
+      var m = r.m, cur = S.semaineCourante(m, t), avant = S.daysBetween(m.debut, t) < 0, flag = r.s.retard || r.u, a = r.s.adh;
+      var etat = avant ? '' : r.s.retard
+        ? '<div class="row" style="font-size:13px;font-weight:700;color:#FF6B6B;background:rgba(217,37,37,.14);border-radius:10px;padding:8px 10px"><span class="dot" style="width:8px;height:8px"></span>' + r.s.retard + ' séance' + (r.s.retard > 1 ? 's' : '') + ' en retard</div>'
+        : '<span style="font-size:12px;color:#3DBE7A;font-weight:600">✓ Tout va bien</span>';
+      var barre = avant || a === null ? '' :
+        '<div class="col" style="gap:5px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence <span style="font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
+        (r.s.prev !== null ? '<span class="muted" style="font-size:11px">Sem. dernière ' + r.s.prev + ' %</span>' : '') + '</div>' +
+        '<span style="height:6px;border-radius:3px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:6px;border-radius:3px;width:' + a + '%;background:' + couleurAdh(a) + '"></span></span></div>';
+      return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="card" style="gap:10px;border:2px solid ' + (flag ? 'var(--red)' : 'transparent') + '">' +
         '<div class="between"><div class="col"><span class="h2" style="font-size:20px">' + E(m.c.prenom) + '</span><span class="muted" style="font-size:12px">' + (avant ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' +
         '<div class="row">' + (r.u ? '<span style="font-size:12px;font-weight:700;background:var(--red);border-radius:20px;padding:5px 10px;white-space:nowrap">' + r.u + ' message' + (r.u > 1 ? 's' : '') + '</span>' : '') + ic('chev', 20, 'var(--grey)') + '</div></div>' +
-        r.a.map(function (a) { return '<div class="row" style="font-size:13px"><span class="dot" style="width:8px;height:8px"></span><b>' + E(a[0]) + '</b><span class="soft">' + E(a[1]) + '</span></div>'; }).join('') + '</a>';
+        etat + barre + '</a>';
     }).join('');
     return '<main class="screen" style="padding-bottom:40px"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Espace coach · ' + S.dateLongue(t) + '</span><span class="h1" style="font-size:28px">Tes clients</span></div>' +
       '<button class="x" data-act="refresh" aria-label="Actualiser">' + ic('reload', 18, '#fff') + '</button></div>' +
       (rows.length ? '<div class="seg"><button data-act="tab" data-v="clients" class="' + (st.tab === 'clients' ? 'on' : '') + '">Clients</button><button data-act="tab" data-v="calendrier" class="' + (st.tab === 'calendrier' ? 'on' : '') + '">Calendrier</button></div>' +
-        (st.tab === 'calendrier' ? vCalendrier() : '<span class="muted" style="font-size:12px">' + (flagged ? flagged + ' à regarder en premier' : 'Tout le monde est dans les clous') + '</span>' + cards)
+        (st.tab === 'calendrier' ? vCalendrier() : '<span class="muted" style="font-size:12px">' + (resume.length ? resume.join(' · ') : 'Tout le monde est dans les clous') + '</span>' + cards)
         : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>') + '</main>';
   }
 
