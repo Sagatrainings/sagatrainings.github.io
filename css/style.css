@@ -272,7 +272,7 @@ html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transitio
 .pmeal{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
 .pmhead{display:flex;align-items:center;gap:10px;background:none;border:none;padding:0;color:#fff;width:100%}
 .pmnum{width:24px;height:24px;border-radius:50%;background:var(--line);color:var(--soft);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.pmnote{font-size:11px;color:var(--soft);font-weight:600;display:flex;align-items:center;gap:2px}
+.pmnote{height:30px;border-radius:15px;border:1.5px solid var(--edge);background:var(--line);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px;padding:0 12px 0 10px}
 .pmlist{list-style:none;margin:0;padding:0 0 2px 34px;display:flex;flex-direction:column;gap:7px}
 .pmlist li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;line-height:1.35;position:relative;color:var(--soft)}
 .pmlist li::before{content:'';position:absolute;left:-16px;top:.5em;width:5px;height:5px;border-radius:50%;background:var(--grey)}
