@@ -200,7 +200,7 @@
     var courts = S.repasCourts(m);
     var repas = m.repasNoms.map(function (nom, i) {
       var k = iso + '#' + (i + 1), v = m.repas[k] || '';
-      return '<button data-act="cycle" data-id="' + k + '" style="' + (m.nRepas >= 5 ? 'font-size:11px' : '') + '" class="mtile ' + (v === 'ok' ? 'ok' : v === 'ecart' ? 'ko' : '') + (st.anim === k ? ' pop' : '') + '" aria-label="' + E(nom) + '">' + (v === 'ok' ? ic('check', 18, '#fff', 3) : '') + '<span>' + E(courts[i]) + '</span></button>';
+      return '<button data-act="cycle" data-id="' + k + '" style="' + (m.nRepas >= 5 ? 'font-size:11px' : '') + '" class="mtile ' + (v === 'ok' ? 'ok' : '') + (st.anim === k ? ' pop' : '') + '" aria-label="' + E(nom) + '">' + (v === 'ok' ? ic('check', 18, '#fff', 3) : '') + '<span>' + E(courts[i]) + '</span></button>';
     }).join('');
     var habs = m.habActives.map(function (h) {
       var on = !!m.hab[iso + '#' + h.n];
@@ -376,7 +376,7 @@
       return ligne(courts[i], function (iso, futur) {
         if (futur) return '<span class="gcell fut"></span>';
         var v = m.repas[iso + '#' + (i + 1)] || '';
-        return '<button class="gcell ' + (v === 'ok' ? 'ok' : v === 'ecart' ? 'ko' : '') + '" data-act="cycle" data-id="' + iso + '#' + (i + 1) + '" aria-label="' + E(nom) + ' ' + iso + '">' + (v === 'ok' ? ic('check', 13, '#fff', 3) : '') + '</button>';
+        return '<button class="gcell ' + (v === 'ok' ? 'ok' : '') + '" data-act="cycle" data-id="' + iso + '#' + (i + 1) + '" aria-label="' + E(nom) + ' ' + iso + '">' + (v === 'ok' ? ic('check', 13, '#fff', 3) : '') + '</button>';
       });
     }).join('');
     var hrows = m.habActives.map(function (h) {
@@ -514,7 +514,7 @@
     var m = st.m, t = S.today(), n = S.semaineCourante(m, t), lun = S.lundi(m, n), dr = st.bilanDraft;
     var ss = S.seancesSemaine(m, n), faites = ss.filter(function (s) { return S.faite(m, s); }).length;
     var jPasses = Math.min(7, S.daysBetween(lun, t)), ok = 0, ko = 0;
-    for (var j = 0; j <= jPasses && j < 7; j++) for (var r = 1; r <= m.nRepas; r++) { var v = m.repas[S.iso(S.addDays(lun, j)) + '#' + r]; if (v === 'ok') ok++; else if (j < jPasses || v === 'ecart') ko++; }
+    for (var j = 0; j <= jPasses && j < 7; j++) for (var r = 1; r <= m.nRepas; r++) { var v = m.repas[S.iso(S.addDays(lun, j)) + '#' + r]; if (v === 'ok') ok++; else if (j < jPasses) ko++; }
     var totR = 7 * m.nRepas;
     var habs = m.habActives.map(function (h, i) {
       var c = 0, rate = 0;
@@ -550,7 +550,7 @@
     if (v === 'accueil') return [
       ['libre', '<b>Bienvenue ' + E(m.c.prenom) + ' !</b> Je suis Geoffrey, ton coach. Ta saga dure 16 semaines, avec 3 bilans ensemble. Je te fais faire le tour de l’appli en quelques bulles.'],
       [q('.dayitem'), 'Ici, ta séance du jour. Appuie dessus pour l’ouvrir.'],
-      [q('.mtile') && q('.mtile').parentElement, 'Ici, tes repas. <b>1 appui</b> : repas respecté. <b>2 appuis</b> : un écart. Pour valider ta semaine, tu as droit à <b>' + ecarts + ' écarts</b> maximum.'],
+      [q('.mtile') && q('.mtile').parentElement, 'Ici, tes repas : appuie dessus quand tu as respecté ton plan. Un repas pas coché à la fin de la journée compte comme un écart. Pour valider ta semaine, tu as droit à <b>' + ecarts + ' écarts</b> maximum.'],
       [q('.htile') && q('.htile').parentElement, 'Ici, tes habitudes : à cocher tous les jours.'],
       [carte(q('.bar')), 'Ici, ta progression : chaque semaine réussie fait avancer ta barre vers le chapitre suivant.'],
       [root.querySelector('.nav'), 'En bas, tout le reste : ta semaine, ton suivi et ton historique.']
@@ -761,7 +761,7 @@
       case 'sagaopen': (st.sagaOpen = st.sagaOpen || {})[v] = !(st.sagaOpen || {})[v]; render(); break;
       case 'popen': st.open['p' + id] = !st.open['p' + id]; render(); break;
       case 'cycle':
-        var cv = m.repas[id] || '', nx = cv === '' ? 'ok' : cv === 'ok' ? 'ecart' : '';
+        var nx = m.repas[id] === 'ok' ? '' : 'ok';
         m.repas[id] = nx; st.anim = id; render();
         save('client.setRepas', { date: id.split('#')[0], repas: id.split('#')[1], statut: nx }); break;
       case 'habd':

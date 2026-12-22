@@ -124,7 +124,7 @@
       for (var r = 1; r <= m.nRepas; r++) { if (m.repas[iso + '#' + r] === 'ok') ok++; else ecarts++; }
     }
     var ecartsJour = 0, isoT = S.iso(today);
-    if (today >= lun && today < fin) for (var r2 = 1; r2 <= m.nRepas; r2++) if (m.repas[isoT + '#' + r2] === 'ecart') ecartsJour++;
+    // un repas non coché n'est compté comme écart qu'une fois la journée passée
     var alim = ecarts <= autorises ? 1 : Math.max(0, 1 - (ecarts - autorises) / Math.max(1, total - autorises));
     // Habitudes
     var coches = 0, possibles = jours * m.habActives.length;
