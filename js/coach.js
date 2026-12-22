@@ -485,6 +485,21 @@
   function contacts() { return (st.ct && st.ct.contacts) || []; }
   function contactById(id) { return contacts().filter(function (c) { return c.id === id; })[0]; }
   function actionsDe(id) { return ((st.ct && st.ct.actions) || []).filter(function (a) { return a.contact_id === id; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); }
+  /* Les notes ne sont pas des échanges avec la personne : elles ne comptent ni pour les rappels ni pour la fraîcheur. */
+  var PAS_ECHANGE = { note: 1, lead: 1, prospect: 1, inscrit: 1, perdu: 1 };
+  function echanges(id) { return actionsDe(id).filter(function (a) { return !PAS_ECHANGE[a.type]; }); }
+  function notesDe(id) { return actionsDe(id).filter(function (a) { return a.type === 'note'; }); }
+  /* Fraîcheur du dernier échange : vert jusqu'à 3 jours, orange de 4 à 6, rouge à partir d'une semaine. */
+  function fraicheur(c, t) {
+    var ex = echanges(c.id), d = ex.length ? ex[ex.length - 1].date : (c.cree_le || S.iso(t));
+    var j = Math.max(0, S.daysBetween(S.parse(d), t));
+    return { j: j, cls: j >= 7 ? 'rouge' : j >= 4 ? 'orange' : 'vert', txt: j === 0 ? 'Aujourd’hui' : j === 1 ? 'Hier' : 'Il y a ' + j + ' j' };
+  }
+  function pastille(c, t) {
+    if (c.statut === 'perdu' || c.statut === 'inscrit') return '';
+    var f = fraicheur(c, t);
+    return '<span class="fresh ' + f.cls + '" title="Dernier échange">' + f.txt + '</span>';
+  }
   function aFait(acts, type, depuis) { return acts.some(function (a) { return a.type === type && (!depuis || a.date >= depuis); }); }
   function waNum(tel) { var d = String(tel || '').replace(/[^\d+]/g, ''); if (/^\+/.test(d)) return d.slice(1); if (/^0\d{9}$/.test(d)) return '33' + d.slice(1); return d; }
   function telJoli(tel) { var d = String(tel || '').replace(/\D/g, ''); if (/^33\d{9}$/.test(d)) d = '0' + d.slice(2); return /^0\d{9}$/.test(d) ? d.replace(/(\d{2})(?=\d)/g, '$1 ') : String(tel || ''); }
@@ -500,7 +515,7 @@
   function plusJours(iso, n) { return S.iso(S.addDays(S.parse(iso), n)); }
   /* Le rappel du jour pour un contact (ou null), et sa prochaine échéance. */
   function rappel(c, t) {
-    var iso = S.iso(t), acts = actionsDe(c.id), an = String(t.getFullYear()), out = null, next = '';
+    var iso = S.iso(t), acts = echanges(c.id), an = String(t.getFullYear()), out = null, next = '';
     var dernier = acts.length ? acts[acts.length - 1].date : (c.cree_le || iso);
     if (c.statut === 'perdu' || c.statut === 'inscrit') return { due: null, next: c.statut === 'perdu' ? 'Plus de relance' : 'Inscrit' };
     if (anniv(c.anniversaire, t) && !aFait(acts, 'anniversaire', an)) out = { type: 'anniversaire', why: 'C’est son anniversaire aujourd’hui' };
@@ -553,7 +568,7 @@
   function icWa() { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.4A9 9 0 1 1 21 12z"/></svg>'; }
   function ligneDue(x, act) {
     var tg = TAGS[x.type] || ['À faire', 'rap'];
-    return '<div class="cdue' + (tg[1] === 'rel' ? ' rel' : '') + '"><a href="#" class="col" data-act="' + act + '" data-id="' + E(x.id) + '" style="gap:3px;flex:1;min-width:0"><span style="font-size:15px;font-weight:700">' + E(x.nom) + '</span>' +
+    return '<div class="cdue' + (tg[1] === 'rel' ? ' rel' : '') + '"><a href="#" class="col" data-act="' + act + '" data-id="' + E(x.id) + '" style="gap:3px;flex:1;min-width:0"><span class="row" style="gap:8px"><span style="font-size:15px;font-weight:700">' + E(x.nom) + '</span>' + (x.fresh || '') + '</span>' +
       '<span class="row" style="gap:6px;flex-wrap:wrap"><span class="ctag ' + tg[1] + '">' + tg[0] + '</span><span class="soft" style="font-size:12px">' + E(x.why) + '</span></span></a>' +
       (waLien(x.tel) ? '<a class="sq wa" href="' + E(waLien(x.tel)) + '" target="_blank" rel="noopener" data-act="walink" aria-label="Ouvrir WhatsApp">' + icWa() + '</a>' : '') +
       '<button class="sq ok full" data-act="cfait" data-id="' + E(x.id) + '" data-v="' + x.type + '" aria-label="Fait">✓</button></div>';
@@ -575,7 +590,7 @@
     var dues = [], rest = [];
     liste.forEach(function (c) {
       var r = rappel(c, t), dernier = actionsDe(c.id).slice(-1)[0];
-      if (r.due) dues.push({ id: c.id, nom: nomComplet(c), tel: c.telephone, type: r.due.type, why: r.due.why });
+      if (r.due) dues.push({ id: c.id, nom: nomComplet(c), tel: c.telephone, type: r.due.type, why: r.due.why, fresh: pastille(c, t) });
       else rest.push({ c: c, next: r.next, d: dernier ? dernier.date : c.cree_le || '' });
     });
     rest.sort(function (a, b) { return (a.c.statut === 'perdu') - (b.c.statut === 'perdu') || (a.d < b.d ? 1 : a.d > b.d ? -1 : 0); });
@@ -584,7 +599,7 @@
     html += '<span class="over" style="margin-top:4px">' + (tab === 'leads' ? 'Tous tes leads' : 'Tous tes prospects') + '</span>';
     html += rest.length ? rest.map(function (x) {
       var c = x.c, sub = (c.source ? c.source + ' · ' : '') + (c.statut === 'perdu' ? 'Perdu' : c.statut === 'lead' && c.bilan_date ? 'bilan le ' + S.dateCourte(S.parse(c.bilan_date)) : 'contact le ' + S.dateCourte(S.parse(c.cree_le || S.iso(t))));
-      return '<a href="#" class="crow' + (c.statut === 'perdu' ? ' lost' : '') + '" data-act="copen" data-id="' + E(c.id) + '"><span class="col" style="gap:2px;min-width:0"><span style="font-size:15px;font-weight:700">' + E(nomComplet(c)) + '</span><span class="muted" style="font-size:12px">' + E(sub) + '</span></span>' +
+      return '<a href="#" class="crow' + (c.statut === 'perdu' ? ' lost' : '') + '" data-act="copen" data-id="' + E(c.id) + '"><span class="col" style="gap:2px;min-width:0"><span class="row" style="gap:8px"><span style="font-size:15px;font-weight:700">' + E(nomComplet(c)) + '</span>' + pastille(c, t) + '</span><span class="muted" style="font-size:12px">' + E(sub) + '</span></span>' +
         '<span class="row" style="gap:6px;flex-shrink:0"><span class="muted" style="font-size:11px;text-align:right">' + E(x.next) + '</span>' + ic('chev', 18, 'var(--grey)') + '</span></a>';
     }).join('') : (dues.length ? '' : '<div class="empty">' + (tab === 'leads' ? 'Pas encore de lead. Un prospect devient lead quand tu as fait son bilan santé.' : 'Aucun prospect pour l’instant. Ajoute la première personne avec qui tu as échangé.') + '</div>');
     return html;
@@ -592,7 +607,7 @@
   function vContact() {
     var c = contactById(st.pid);
     if (!c) { st.view = 'liste'; return vListe(); }
-    var t = S.today(), r = rappel(c, t), acts = actionsDe(c.id).slice().reverse(), lead = c.statut === 'lead';
+    var t = S.today(), r = rappel(c, t), acts = actionsDe(c.id).filter(function (a) { return a.type !== 'note'; }).reverse(), lead = c.statut === 'lead';
     var etapes = ['prospect', 'lead'].map(function (k) { var on = (c.statut || 'prospect') === k;
       return '<button data-act="cstat" data-v="' + k + '" class="chip' + (on ? ' on' : '') + '" style="flex:1;border-radius:12px">' + (k === 'lead' ? 'Lead' : 'Prospect') + '</button>'; }).join('');
     var prochaine = r.due ? '<div class="nextbox due"><span class="over" style="color:#FF6B6B">À faire aujourd’hui</span><span style="font-size:14px;font-weight:600">' + E((TAGS[r.due.type] || [''])[0] + ' · ' + r.due.why) + '</span>' +
@@ -602,13 +617,17 @@
     if (c.offre) infos.push(['Proposé', c.offre]);
     if (c.bilan_prevu && !lead) infos.push(['Bilan santé prévu', S.dateCourte(S.parse(c.bilan_prevu))]);
     return '<main class="screen" style="padding-bottom:40px">' + '<a href="#" data-act="back" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + (lead ? 'Tes leads' : 'Tes prospects') + '</a>' +
-      '<div class="between" style="align-items:flex-end"><div class="col" style="gap:3px;min-width:0"><span class="h1" style="font-size:26px">' + E(nomComplet(c)) + '</span><span class="soft" style="font-size:12px">' + E(telJoli(c.telephone) || 'Pas de numéro') + '</span></div>' +
+      '<div class="between" style="align-items:flex-end"><div class="col" style="gap:3px;min-width:0"><span class="h1" style="font-size:26px">' + E(nomComplet(c)) + '</span><span class="row" style="gap:8px"><span class="soft" style="font-size:12px">' + E(telJoli(c.telephone) || 'Pas de numéro') + '</span>' + pastille(c, t) + '</span></div>' +
       '<button class="chip" data-act="cedit" style="height:36px">Modifier</button></div>' +
       '<div class="col" style="gap:8px"><span class="over">Étape</span><div class="row" style="gap:6px">' + etapes + '</div>' +
       '<div class="row" style="gap:6px"><button class="chip" data-act="cstat" data-v="inscrit" style="flex:1;border-radius:12px;border-color:#3DBE7A;color:#3DBE7A">Inscrit → client</button><button class="chip" data-act="cstat" data-v="perdu" style="flex:1;border-radius:12px' + (c.statut === 'perdu' ? ';background:var(--slate);color:#fff' : '') + '">Perdu</button></div></div>' +
       (c.bilan ? '<button class="btn ghost" data-act="bsopen">VOIR LE BILAN SANTÉ</button>' : '<button class="btn" data-act="bsopen">FAIRE LE BILAN SANTÉ</button>') +
       prochaine +
       '<div class="card" style="gap:8px"><span class="over">Infos</span>' + infos.map(function (x) { return '<div class="between" style="font-size:13px"><span class="muted">' + E(x[0]) + '</span><span style="font-weight:600;text-align:right">' + E(x[1]) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="card" style="gap:10px"><span class="over">Notes</span>' +
+        '<textarea class="field" id="cnote" rows="2" maxlength="200" placeholder="Ce qu’il faut retenir : objectif, dispo, ce qui le freine…" style="min-height:70px;font-size:14px;line-height:1.45"></textarea>' +
+        '<button class="chip" data-act="cnoteadd" style="align-self:flex-end;height:36px">Ajouter la note</button>' +
+        notesDe(c.id).slice().reverse().map(function (n) { return '<div class="col" style="gap:2px;border-top:1px solid var(--line);padding-top:8px"><span style="font-size:14px;line-height:1.45;white-space:pre-wrap">' + E(n.detail) + '</span><span class="muted" style="font-size:11px">' + E(S.dateLongue(S.parse(n.date))) + '</span></div>'; }).join('') + '</div>' +
       '<div class="col" style="gap:0"><span class="over" style="padding-bottom:8px">Historique</span>' + (acts.length ? acts.map(function (a, i) {
         return '<div class="row" style="gap:12px;align-items:stretch"><span class="hrail"><i' + (i === 0 ? ' class="on"' : '') + '></i>' + (i < acts.length - 1 ? '<b></b>' : '') + '</span><span class="col" style="gap:1px;padding-bottom:12px"><span style="font-size:13px;font-weight:600">' + E((ACT_LIB[a.type] || a.type) + (a.type === 'bilan_prevu' && a.detail ? ' le ' + S.dateCourte(S.parse(a.detail)) : a.type === 'contact' && a.detail ? ' · ' + a.detail : '')) + '</span><span class="muted" style="font-size:11px">' + E(S.dateLongue(S.parse(a.date))) + '</span></span></div>';
       }).join('') : '<span class="muted" style="font-size:13px">Rien pour l’instant.</span>') + '</div></main>';
@@ -712,6 +731,10 @@
         ecrireCt('coach.saveContact', { token: st.token, id: cc.id, statut: v });
         if (v === 'inscrit') toast('Dis à Claude de créer son espace client'); else toast(v === 'perdu' ? 'Plus de relance' : v === 'lead' ? 'Passé en lead' : 'Repassé en prospect');
         render(); break;
+      case 'cnoteadd':
+        var tn = document.getElementById('cnote'), txt = tn ? tn.value.trim() : '';
+        if (!txt) return toast('Écris ta note d’abord');
+        ajouterAction(st.pid, 'note', txt.slice(0, 200)); toast('Note ajoutée'); render(); break;
       case 'cfait':
         ajouterAction(id, v); toast('Noté'); render(); break;
       case 'bsopen':

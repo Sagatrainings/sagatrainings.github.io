@@ -277,3 +277,8 @@ html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transitio
 .pmlist li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;line-height:1.35;position:relative;color:var(--soft)}
 .pmlist li::before{content:'';position:absolute;left:-16px;top:.5em;width:5px;height:5px;border-radius:50%;background:var(--grey)}
 .pmlist li b{font-weight:700;color:#fff;white-space:nowrap}
+/* Fraîcheur du dernier échange avec un contact */
+.fresh{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;white-space:nowrap}
+.fresh.vert{background:rgba(61,190,122,.16);color:#3DBE7A}
+.fresh.orange{background:rgba(240,162,59,.16);color:#F0A23B}
+.fresh.rouge{background:rgba(217,37,37,.18);color:#FF6B6B}
