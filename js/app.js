@@ -339,7 +339,7 @@
     return '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px;min-width:0"><span class="row" style="gap:8px;flex-wrap:wrap">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
       '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (force ? 'force' : 'muscu') + '">' + (force ? 'Force' : 'Muscu') + '</span></span>' +
       '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:var(--red)">@' + E(c.rpe) + '</span>' : '') + '</span></span>' +
-      '<button class="play" data-act="note" data-id="' + E(e.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>' +
+      '<button class="play" data-act="voir" data-id="' + E(e.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>' +
       (noted ? '' : '');
   }
   function carteGroupe(g, idx) {
@@ -369,7 +369,7 @@
       var forceG = g.ex.some(estForce);
       head = '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px"><span class="row" style="gap:8px"><span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (forceG ? 'force' : 'muscu') + '">' + (forceG ? 'Force' : 'Muscu') + '</span></span>' +
         g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</span>' +
-        '<button class="play" data-act="note" data-id="' + E(e0.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>';
+        '<button class="play" data-act="voir" data-id="' + E(e0.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>';
     } else head = enteteExo(e0, titre);
     var consignes = g.ex.map(function (e) { return e.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
     return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
@@ -472,8 +472,13 @@
     if (sh.type === 'exercice') {
       var e = m.exercices ? null : null;
       e = findEx(sh.id); type = 'exercice'; id = e.id;
-      titre = e.nom; sous = [e.cible, e.tempo ? 'tempo ' + e.tempo : ''].filter(Boolean).join(' · ');
-      bloc = e.consigne ? bulle(E(e.consigne)) : '';
+      /* Carte regroupée (« Back squat · top set / back-off ») : titre de base, toutes les consignes. */
+      var base = S.nomBase(e.nom).base.trim().toLowerCase();
+      var freres = (m.exos[e.seance_id] || []).filter(function (x) { return S.nomBase(x.nom).base.trim().toLowerCase() === base; });
+      titre = freres.length > 1 ? S.nomBase(e.nom).base : e.nom;
+      sous = freres.length > 1 ? freres.map(function (x) { return cap(S.nomBase(x.nom).sous) + ' ' + x.cible; }).join(' · ') : [e.cible, e.tempo ? 'tempo ' + e.tempo : ''].filter(Boolean).join(' · ');
+      var cons = freres.map(function (x) { return x.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      bloc = cons.map(function (c) { return bulle(E(c)); }).join('');
     } else {
       type = 'repas'; id = sh.id; // id = date#n
       var n = +id.split('#')[1], nom = m.repasNoms[n - 1];
@@ -491,7 +496,16 @@
     }).join('');
     var ph = type === 'repas' ? (st.target === 'moi' ? 'Ex. : resto ce midi, j’ai pris un plat du jour' : 'Ex. : je n’ai pas faim le matin, je peux décaler ?')
       : (st.target === 'moi' ? 'Ex. : genou un peu sensible, garder la même charge' : 'Ex. : la dernière série était très dure, on en parle ?');
-    body = '<div class="between" style="align-items:flex-start"><div class="col"><span class="h2" style="font-size:24px">' + E(titre) + '</span><span class="soft" style="font-size:13px">' + E(sous) + '</span></div>' + xBtn() + '</div>' + bloc + notes +
+    var tete = '<div class="between" style="align-items:flex-start"><div class="col"><span class="h2" style="font-size:24px">' + E(titre) + '</span><span class="soft" style="font-size:13px">' + E(sous) + '</span></div>' + xBtn() + '</div>';
+    /* ▶ : vidéo et consigne seulement. « + Note » : la note seule, champ prêt à écrire. */
+    if (type === 'exercice' && sh.mode === 'voir') {
+      body = tete + '<div class="vidbox"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>La vidéo du mouvement arrive bientôt</span></div>' +
+        (bloc || '<span class="muted" style="font-size:13px">Pas de consigne particulière pour cet exercice.</span>') + notes +
+        '<button class="notelink" data-act="versnote" style="font-size:14px;padding:4px 0">+ Note pour moi ou pour Geoffrey</button>';
+      return overlay(body);
+    }
+    if (type === 'exercice') bloc = '';
+    body = tete + bloc + notes +
       '<div class="seg"><button data-act="target" data-v="moi" class="' + (st.target === 'moi' ? 'on' : '') + '">Note pour moi</button><button data-act="target" data-v="coach" class="' + (st.target === 'coach' ? 'on' : '') + '">Message au coach</button></div>' +
       '<textarea class="field" id="note" rows="3" placeholder="' + E(ph) + '">' + E(sh.draft || '') + '</textarea>' +
       '<button class="btn" data-act="sendnote" data-type="' + type + '" data-id="' + E(id) + '">ENREGISTRER</button>';
@@ -928,7 +942,9 @@
         var s = m.seances.filter(function (x) { return x.id === id; })[0];
         var curOpen = st.open[id] !== undefined ? st.open[id] : (!S.faite(m, s) && estAujourdhui(s));
         st.open[id] = !curOpen; st.anim = id; render(); break;
-      case 'note': st.sheet = { type: 'exercice', id: id }; st.target = 'moi'; render(); break;
+      case 'note': st.sheet = { type: 'exercice', id: id, mode: 'note' }; st.target = 'moi'; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 380); break;
+      case 'voir': st.sheet = { type: 'exercice', id: id, mode: 'voir' }; render(); break;
+      case 'versnote': st.sheet = { type: 'exercice', id: st.sheet.id, mode: 'note' }; st.target = 'moi'; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 50); break;
       case 'meal': st.sheet = { type: 'repas', id: id }; st.target = 'moi'; render(); break;
       case 'target': var ta = document.getElementById('note'); if (ta) st.sheet.draft = ta.value; st.target = v; render(); break;
       case 'close': st.sheet = null; render(); break;
