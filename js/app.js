@@ -339,7 +339,7 @@
     return '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px;min-width:0"><span class="row" style="gap:8px;flex-wrap:wrap">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
       '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (force ? 'force' : 'muscu') + '">' + (force ? 'Force' : 'Muscu') + '</span></span>' +
       '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:var(--red)">@' + E(c.rpe) + '</span>' : '') + '</span></span>' +
-      '<button class="play" data-act="voir" data-id="' + E(e.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>' +
+      boutonVoir(e) + '</div>' +
       (noted ? '' : '');
   }
   function carteGroupe(g, idx) {
@@ -369,17 +369,19 @@
       var forceG = g.ex.some(estForce);
       head = '<div class="between" style="align-items:flex-start"><span class="col" style="gap:4px"><span class="row" style="gap:8px"><span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (forceG ? 'force' : 'muscu') + '">' + (forceG ? 'Force' : 'Muscu') + '</span></span>' +
         g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</span>' +
-        '<button class="play" data-act="voir" data-id="' + E(e0.id) + '" aria-label="Voir l’exercice"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>';
+        boutonVoir(e0) + '</div>';
     } else head = enteteExo(e0, titre);
     var consignes = g.ex.map(function (e) { return e.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
     return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
   }
   function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
   function entetesGrille() { return '<div class="shead"><span></span><span>Objectif</span><span>Kg</span><span>Reps</span><span>RPE</span></div>'; }
-  function noteLien(e) {
+  /* Un seul bouton par exercice, bien visible : vidéo, consigne et note dans le même volet. */
+  function boutonVoir(e) {
     var noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
-    return '<button class="notelink' + (noted ? ' on' : '') + '" data-act="note" data-id="' + E(e.id) + '">' + (noted ? '✓ Note enregistrée' : '+ Note pour moi ou pour Geoffrey') + '</button>';
+    return '<button class="voirbtn" data-act="voir" data-id="' + E(e.id) + '" aria-label="Vidéo, consigne et note"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Voir' + (noted ? '<i class="vdot"></i>' : '') + '</button>';
   }
+  function noteLien() { return ''; }
   function vSeance() {
     var m = st.m, s = m.seances.filter(function (x) { return x.id === st.seanceId; })[0];
     if (!s) { st.view = 'semaine'; return vSemaine(); }
@@ -498,13 +500,7 @@
       : (st.target === 'moi' ? 'Ex. : genou un peu sensible, garder la même charge' : 'Ex. : la dernière série était très dure, on en parle ?');
     var tete = '<div class="between" style="align-items:flex-start"><div class="col"><span class="h2" style="font-size:24px">' + E(titre) + '</span><span class="soft" style="font-size:13px">' + E(sous) + '</span></div>' + xBtn() + '</div>';
     /* ▶ : vidéo et consigne seulement. « + Note » : la note seule, champ prêt à écrire. */
-    if (type === 'exercice' && sh.mode === 'voir') {
-      body = tete + '<div class="vidbox"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>La vidéo du mouvement arrive bientôt</span></div>' +
-        (bloc || '<span class="muted" style="font-size:13px">Pas de consigne particulière pour cet exercice.</span>') + notes +
-        '<button class="notelink" data-act="versnote" style="font-size:14px;padding:4px 0">+ Note pour moi ou pour Geoffrey</button>';
-      return overlay(body);
-    }
-    if (type === 'exercice') bloc = '';
+    if (type === 'exercice') bloc = '<div class="vidbox"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>La vidéo du mouvement arrive bientôt</span></div>' + bloc;
     body = tete + bloc + notes +
       '<div class="seg"><button data-act="target" data-v="moi" class="' + (st.target === 'moi' ? 'on' : '') + '">Note pour moi</button><button data-act="target" data-v="coach" class="' + (st.target === 'coach' ? 'on' : '') + '">Message au coach</button></div>' +
       '<textarea class="field" id="note" rows="3" placeholder="' + E(ph) + '">' + E(sh.draft || '') + '</textarea>' +
@@ -720,7 +716,7 @@
     if (v === 'seance') {
       var row = qa('.srow').filter(function (r) { return !r.classList.contains('done'); })[0];
       return [
-        [q('.play') && q('.play').closest('.between'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur ▶. Tu peux aussi m’y laisser un message.'],
+        [q('.voirbtn') && q('.voirbtn').closest('.between'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur « Voir ». Tu peux aussi m’y laisser un message.'],
         [row, 'Les kg et les reps sont déjà remplis, d’après ton max ou ta dernière séance. Tu as fait autre chose ? Corrige : c’est ce qui me permet d’ajuster.'],
         [row && row.querySelector('.srpe'), 'Puis choisis ton RPE : combien de reps il te restait en réserve. La série passe au vert, elle est validée.'],
         [q('.sfoot'), 'Les WOD s’ouvrent dans leur propre écran, avec le chrono. À la fin, valide ta séance ici.']
