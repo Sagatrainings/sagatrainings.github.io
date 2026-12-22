@@ -384,7 +384,7 @@
   /* Un seul bouton par exercice, bien visible : vidéo, consigne et note dans le même volet. */
   function boutonVoir(e) {
     var noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
-    return '<button class="voirbtn" data-act="voir" data-id="' + E(e.id) + '" aria-label="Vidéo, consigne et note"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Vidéo · Note' + (noted ? '<i class="vdot"></i>' : '') + '</button>';
+    return '<button class="voirbtn" data-act="voir" data-id="' + E(e.id) + '" aria-label="Vidéo, consigne et note"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Vidéo · Note' + (noted ? '<i class="vdot"></i>' : '') + '</button>';
   }
   function noteLien() { return ''; }
   function vSeance() {
