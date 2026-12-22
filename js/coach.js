@@ -362,10 +362,10 @@
     return '<main class="screen" style="padding-bottom:40px"><div class="between" style="align-items:flex-end"><div class="col"><span class="over">Espace coach · ' + S.dateLongue(t) + '</span><span class="h1" style="font-size:28px">' + titres[st.tab] + '</span></div>' +
       (st.tab === 'prospects' || st.tab === 'leads' ? '<button class="chip" data-act="cnew" style="height:36px;border-color:var(--red);color:#fff">+ Ajouter</button>' : '') +
       '<button class="x" data-act="refresh" aria-label="Actualiser">' + ic('reload', 18, '#fff') + '</button></div>' +
-      ongletsCoach() +
+      ongletsCoach() + '<div class="col glisse' + (st.tabAnim ? ' g' + st.tabAnim : '') + '" style="gap:14px">' +
       (st.tab === 'calendrier' ? vCalendrier() : st.tab === 'prospects' || st.tab === 'leads' ? vContacts(st.tab) :
         (rows.length ? blocContacter(clientsAContacter(t), 'clients') + '<span class="muted" style="font-size:12px">' + (resume.length ? resume.join(' · ') : 'Tout le monde est dans les clous') + '</span>' + cards
-          : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>')) + '</main>';
+          : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>')) + '</div></main>';
   }
 
   function vFiche() {
@@ -733,7 +733,11 @@
         if (dl) ecrireCt('coach.saveBilanSante', { token: st.token, contact_id: cs.id, bilan: jb, offre: cs.offre, onair: cs.onair, maj: true });
         else ecrireCt('coach.saveBilanSante', { token: st.token, contact_id: cs.id, bilan: jb, offre: cs.offre, onair: cs.onair, lead: passe });
         break;
-      case 'tab': st.tab = el.getAttribute('data-v'); render(); break;
+      case 'tab':
+        var ancienT = ['prospects', 'leads', 'clients', 'calendrier'].indexOf(st.tab), nouvT = ['prospects', 'leads', 'clients', 'calendrier'].indexOf(v);
+        // Sans View Transitions (vieux navigateurs), seul le contenu sous les onglets glisse.
+        st.tabAnim = document.startViewTransition ? '' : (nouvT > ancienT ? 'r' : 'l');
+        st.tab = v; render(); st.tabAnim = ''; break;
       case 'wk': var nwk = +el.getAttribute('data-v'); st.wkAnim = nwk > st.wk ? 'r' : nwk < st.wk ? 'l' : ''; st.wk = nwk; st.day = null; st.ex = null; render(); st.wkAnim = ''; break;
       case 'day': st.day = st.day === id ? null : id; st.ex = null; st.anim = id; render(); st.anim = null; break;
       case 'ex': st.ex = st.ex === id ? null : id; st.anim = id; render(); st.anim = null; break;

@@ -245,7 +245,7 @@ html[data-vt=pop]::view-transition-old(root){animation-name:vtPopOut;z-index:2;b
 html[data-vt=pop]::view-transition-new(root){animation-name:vtPopIn}
 html[data-vt]{background:var(--bg)}
 /* La barre d'onglets reste en place pendant le glissé */
-html[data-vt=left] .nav,html[data-vt=right] .nav{view-transition-name:nav}
+html[data-vt=left] .nav,html[data-vt=right] .nav,html[data-vt=left] .seg4,html[data-vt=right] .seg4{view-transition-name:nav}
 html[data-vt=left]::view-transition-group(nav),html[data-vt=right]::view-transition-group(nav){animation:none}
 html[data-vt=left]::view-transition-old(nav),html[data-vt=right]::view-transition-old(nav){animation:none;opacity:0}
 html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transition-new(nav){animation:none}
