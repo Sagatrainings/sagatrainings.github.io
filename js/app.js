@@ -551,7 +551,7 @@
     var plan = m.repasNoms.map(function (nom, i) {
       var jt = m.journee.filter(function (j) { return String(j.repas).toLowerCase() === nom.toLowerCase(); })[0] || m.journee[i];
       var al = aliments(jt);
-      return '<div class="pmeal"><button class="pmhead" data-act="meal" data-id="' + isoT + '#' + (i + 1) + '"><span class="pmnum">' + (i + 1) + '</span><span class="oswald" style="font-size:17px;flex:1;text-align:left">' + E(nom) + '</span><span class="pmnote">Note ' + ic('chev', 14, 'var(--soft)', 2.4) + '</span></button>' +
+      return '<div class="pmeal"><button class="pmhead" data-act="meal" data-id="' + isoT + '#' + (i + 1) + '"><span class="pmnum">' + (i + 1) + '</span><span class="oswald" style="font-size:17px;flex:1;text-align:left">' + E(nom) + '</span><span class="pmnote">Note ' + ic('chev', 14, 'var(--red)', 2.4) + '</span></button>' +
         (al.length ? '<ul class="pmlist">' + al.map(function (a) { return '<li><span>' + E(a[0]) + '</span>' + (a[1] ? '<b>' + E(a[1]) + '</b>' : '') + '</li>'; }).join('') + '</ul>' : '<span class="muted" style="font-size:12px;padding:0 0 4px 34px">À venir</span>') + '</div>';
     }).join('');
     var habs = m.habActives.map(function (h) { return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span style="font-weight:700">' + E(h.label) + '</span><span class="soft">' + E(h.objectif) + '</span></div>'; }).join('');
