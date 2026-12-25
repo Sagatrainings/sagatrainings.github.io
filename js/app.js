@@ -178,9 +178,9 @@
   }
 
   /* Accueil : la journée (séance, repas, habitudes), puis le chapitre */
-  function avatar(size) {
+  function avatar(size, img) {
     size = size || 40;
-    return '<span class="avatar" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px" aria-hidden="true">G</span>';
+    return '<img class="avatar" src="/img/' + (img || 'coach-tete') + '.png" width="' + size + '" height="' + size + '" style="width:' + size + 'px;height:' + size + 'px" alt="" aria-hidden="true">';
   }
   function bulle(contenu, act) {
     return '<div class="bubblerow">' + avatar(40) + '<div class="bubble' + (act ? ' closable' : '') + '">' + contenu +
@@ -808,7 +808,7 @@
     var bars = '';
     for (var i = 0; i < b.total; i++) bars += '<span class="sbar' + (i < b.faites ? ' on' : '') + (i === b.faites - 1 ? ' pop' : '') + '"></span>';
     return '<main class="screen" style="justify-content:center;align-items:center;gap:22px;padding-bottom:40px;text-align:center">' +
-      '<div style="position:relative">' + avatar(104) + '<span class="wave">✋</span></div>' +
+      avatar(120, 'coach-bravo') +
       '<span class="h1" style="font-size:32px;animation:pop .5s ease">Séance validée</span>' +
       '<div class="card" style="width:100%;gap:14px;text-align:left">' +
       '<div class="col" style="gap:8px"><div class="between"><span style="font-size:13px;font-weight:700">Tes séances de la semaine</span><span class="oswald" style="font-size:18px">' + b.faites + '/' + b.total + '</span></div>' +

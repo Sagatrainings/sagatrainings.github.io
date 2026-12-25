@@ -282,3 +282,5 @@ html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transitio
 .fresh.vert{background:rgba(61,190,122,.16);color:#3DBE7A}
 .fresh.orange{background:rgba(240,162,59,.16);color:#F0A23B}
 .fresh.rouge{background:rgba(217,37,37,.18);color:#FF6B6B}
+
+img.avatar{object-fit:cover;display:block;padding:0}
