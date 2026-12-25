@@ -67,7 +67,7 @@
       render();
     }).catch(function (e) {
       if (!premier && String(e.message).indexOf('lien_invalide') < 0) return; // hors ligne : on garde l'affichage en mémoire
-      root.innerHTML = '<div class="loader"><div class="h2">Oups</div><div class="soft" style="text-align:center;max-width:300px">' +
+      root.innerHTML = '<div class="loader">' + avatar(110, 'coach-gene') + '<div class="h2">Oups</div><div class="soft" style="text-align:center;max-width:300px">' +
         (String(e.message).indexOf('lien_invalide') >= 0 ? 'Ce lien ne fonctionne pas. Demande à ton coach ton lien personnel.' : 'Impossible de charger tes données. Vérifie ta connexion et réessaie.') +
         '</div><button class="btn" style="max-width:240px" data-act="reload">RÉESSAYER</button></div>';
     });
@@ -695,7 +695,7 @@
     }).join('');
     return '<main class="screen" style="padding-bottom:40px">' + backLink('Fermer', 'go', st.bilanRetour || 'accueil') +
       '<div class="col"><span class="over">Semaine ' + (((n - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Ton bilan de la semaine</span></div>' +
-      bulle('Comment s\'est passée ta semaine ? 30 secondes, et je m\'adapte.') +
+      '<div class="bubblerow" style="align-items:center">' + avatar(72, 'coach-carnet') + '<div class="bubble">Comment s\'est passée ta semaine ? 30 secondes, et je m\'adapte.</div></div>' +
       '<div class="card" style="gap:10px"><span class="h3">Ton ressenti</span><div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">' + notes + '</div>' +
       '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">Un mot sur ta semaine (facultatif)<textarea class="field" id="bmot" rows="2">' + E(dr.mot || '') + '</textarea></label></div>' +
       '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between"><span class="col"><span class="soft" style="font-size:12px;font-weight:600">Ton poids (facultatif)</span><span class="row muted" style="font-size:11px;gap:5px">' + ic('lock', 13, 'var(--grey)') + 'Visible par Geoffrey seulement</span></span>' +
@@ -802,13 +802,38 @@
     }, 260);
   }
 
+  /* Pose du coach sur « Séance validée » : fêtes, record, semaine complète, sinon poings levés */
+  function poseBravo(b) {
+    var d = S.iso(S.today()).slice(5);
+    if (d >= '12-24' && d <= '12-26') return 'coach-noel';
+    if (d === '12-31' || d <= '01-07') return 'coach-nouvelan';
+    if (b.record) return 'coach-record';
+    if (b.faites >= b.total) return 'coach-semaine';
+    return 'coach-bravo';
+  }
+  /* Record : une charge de cette séance dépasse tout ce qui a été fait avant sur le même mouvement */
+  function recordSeance(m, seanceId) {
+    var ordre = {}; m.seances.forEach(function (x, i) { ordre[x.id] = i; });
+    var cur = ordre[seanceId], max = function (e) {
+      var sr = m.series[e.id] || {}, kg = 0;
+      Object.keys(sr).forEach(function (k) { kg = Math.max(kg, S.num(sr[k].kg)); });
+      return kg || S.num((m.retEx[e.id] || {}).kg);
+    };
+    return m.raw.exercices.some(function (e) {
+      if (e.seance_id !== seanceId) return false;
+      var kg = max(e), nom = String(e.nom).trim().toLowerCase(), avant = 0;
+      if (!kg) return false;
+      m.raw.exercices.forEach(function (o) { if (ordre[o.seance_id] < cur && String(o.nom).trim().toLowerCase() === nom) avant = Math.max(avant, max(o)); });
+      return avant > 0 && kg > avant;
+    });
+  }
   /* Séance validée : écran sobre, séances de la semaine et chapitre qui avance */
   function vBravo() {
     var b = st.bravo, m = st.m;
     var bars = '';
     for (var i = 0; i < b.total; i++) bars += '<span class="sbar' + (i < b.faites ? ' on' : '') + (i === b.faites - 1 ? ' pop' : '') + '"></span>';
     return '<main class="screen" style="justify-content:center;align-items:center;gap:22px;padding-bottom:40px;text-align:center">' +
-      avatar(120, 'coach-bravo') +
+      avatar(120, poseBravo(b)) +
       '<span class="h1" style="font-size:32px;animation:pop .5s ease">Séance validée</span>' +
       '<div class="card" style="width:100%;gap:14px;text-align:left">' +
       '<div class="col" style="gap:8px"><div class="between"><span style="font-size:13px;font-weight:700">Tes séances de la semaine</span><span class="oswald" style="font-size:18px">' + b.faites + '/' + b.total + '</span></div>' +
@@ -976,7 +1001,7 @@
         m.retSe[id] = { seance_id: id, validee: 'oui', date: S.iso(tB) }; st.open[id] = false;
         var apres = chapitreInfo(m, tB), ssB = S.seancesSemaine(m, +sv.semaine);
         st.bravo = { total: ssB.length, faites: ssB.filter(function (x) { return S.faite(m, x); }).length, chap: apres.p.chapitre, nom: apres.p.chapitre ? apres.p.nom : 'Ton histoire commence', suivant: apres.p.suivant,
-          avant: apres.p.chapitre > avant.p.chapitre ? 0 : avant.pct, apres: apres.pct };
+          avant: apres.p.chapitre > avant.p.chapitre ? 0 : avant.pct, apres: apres.pct, record: recordSeance(m, id) };
         st.view = 'bravo'; window.scrollTo(0, 0); render();
         save('client.validateSeance', { seance_id: id, date: S.iso(S.today()) }); break;
       case 'repas':
