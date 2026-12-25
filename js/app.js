@@ -809,7 +809,7 @@
     if (d === '12-31' || d <= '01-07') return 'coach-nouvelan';
     if (b.record) return 'coach-record';
     if (b.faites >= b.total) return 'coach-semaine';
-    return 'coach-bravo';
+    return ['coach-bravo', 'coach-bravo2', 'coach-bravo3', 'coach-bravo4'][b.tirage || 0];
   }
   /* Record : une charge de cette séance dépasse tout ce qui a été fait avant sur le même mouvement */
   function recordSeance(m, seanceId) {
@@ -1001,7 +1001,7 @@
         m.retSe[id] = { seance_id: id, validee: 'oui', date: S.iso(tB) }; st.open[id] = false;
         var apres = chapitreInfo(m, tB), ssB = S.seancesSemaine(m, +sv.semaine);
         st.bravo = { total: ssB.length, faites: ssB.filter(function (x) { return S.faite(m, x); }).length, chap: apres.p.chapitre, nom: apres.p.chapitre ? apres.p.nom : 'Ton histoire commence', suivant: apres.p.suivant,
-          avant: apres.p.chapitre > avant.p.chapitre ? 0 : avant.pct, apres: apres.pct, record: recordSeance(m, id) };
+          avant: apres.p.chapitre > avant.p.chapitre ? 0 : avant.pct, apres: apres.pct, record: recordSeance(m, id), tirage: Math.floor(Math.random() * 4) };
         st.view = 'bravo'; window.scrollTo(0, 0); render();
         save('client.validateSeance', { seance_id: id, date: S.iso(S.today()) }); break;
       case 'repas':
