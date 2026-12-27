@@ -690,12 +690,12 @@
 
   /* Bilan de la semaine (samedi et dimanche) */
   var RESSENTIS = [['1', 'Dur'], ['2', 'Moyen'], ['3', 'Correct'], ['4', 'Bien'], ['5', 'Top']];
-  /* Camembert « faits / dus » : ce qui reste à venir est écrit dessous, jamais compté comme raté. */
-  function camembertDu(x, couleur, taille, label, unite) {
+  /* Camembert « faits / dus » : ce qui reste à faire n'est pas compté. */
+  function camembertDu(x, couleur, taille, label) {
     var pc = x.dus ? x.faits / x.dus * 100 : 0, grand = taille > 90;
     return '<div class="col" style="align-items:center;gap:6px"><div class="pie" style="width:' + taille + 'px;height:' + taille + 'px;background:conic-gradient(' + couleur + ' 0 ' + pc.toFixed(1) + '%,var(--slate) ' + pc.toFixed(1) + '% 100%)"><span style="font-size:' + (grand ? 20 : 14) + 'px">' + (x.dus ? x.faits + '/' + x.dus : '–') + '</span></div>' +
       '<span style="font-size:' + (grand ? 14 : 12) + 'px;font-weight:700;text-align:center">' + E(label) + '</span>' +
-      (x.avenir ? '<span class="soft" style="font-size:' + (grand ? 12 : 11) + 'px;text-align:center">' + x.avenir + (unite ? ' ' + unite + (x.avenir > 1 && unite !== 'repas' ? 's' : '') : '') + ' à venir</span>' : '') + '</div>';
+      '</div>';
   }
   function vBilan() {
     var m = st.m, t = S.today(), n = S.semaineCourante(m, t), lun = S.lundi(m, n), dr = st.bilanDraft;
@@ -715,15 +715,15 @@
   /* Résultat affiché une fois le bilan validé : même adhérence que dans l'appli coach. */
   function vBilanFait() {
     var m = st.m, t = S.today(), n = S.semaineCourante(m, t), lun = S.lundi(m, n), d = S.duSemaine(m, n, t), a = S.adherence(m, n, t), col = S.couleurAdh(a);
-    var reste = d.seances.avenir || d.habitudes.some(function (h) { return h.avenir; }) || (!m.sansRepas && d.repas.avenir);
-    var habs = d.habitudes.map(function (h, i) { return camembertDu(h, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', 80, h.label, 'jour'); }).join('');
+    var reste = d.seances.avenir;
+    var habs = d.habitudes.map(function (h, i) { return camembertDu(h, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', 80, h.label); }).join('');
     return '<main class="screen" style="padding-bottom:40px">' + backLink('Fermer', 'go', st.bilanRetour || 'accueil') +
       '<div class="col"><span class="over">Semaine ' + (((n - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Ta semaine</span></div>' +
       '<div class="card" style="gap:10px"><div class="between" style="align-items:baseline"><span class="h3">Ton adhérence</span><span class="oswald" style="font-size:44px;line-height:1;font-weight:700;color:' + col + '">' + a + ' %</span></div>' +
       '<span style="height:10px;border-radius:5px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:10px;border-radius:5px;width:' + a + '%;background:' + col + '"></span></span>' +
-      (reste ? '<span class="soft" style="font-size:12px;line-height:1.45">Calculée jusqu\'à hier, plus tes séances déjà faites. Ce qui est à venir ne compte pas contre toi.</span>' : '') + '</div>' +
+      (reste ? '<span class="soft" style="font-size:13px;line-height:1.45">' + (reste > 1 ? 'Il te reste ' + reste + ' séances à faire cette semaine. Elles ne sont pas encore comptées.' : 'Il te reste 1 séance à faire cette semaine. Elle n\'est pas encore comptée.') + '</span>' : '') + '</div>' +
       '<div class="card"><div style="display:grid;grid-template-columns:' + (m.sansRepas ? '1fr' : '1fr 1fr') + ';gap:10px">' +
-      camembertDu(d.seances, 'var(--red)', 112, 'Entraînement', 'séance') + (m.sansRepas ? '' : camembertDu(d.repas, '#3DBE7A', 112, 'Nutrition', 'repas')) + '</div></div>' +
+      camembertDu(d.seances, 'var(--red)', 112, 'Entraînement') + (m.sansRepas ? '' : camembertDu(d.repas, '#3DBE7A', 112, 'Nutrition')) + '</div></div>' +
       (habs ? '<div class="card" style="gap:14px"><span class="h3">Tes habitudes</span><div style="display:grid;grid-template-columns:repeat(' + d.habitudes.length + ',1fr);gap:8px">' + habs + '</div></div>' : '') +
       '<button class="btn" data-act="courbe">VOIR MON ÉVOLUTION</button></main>';
   }

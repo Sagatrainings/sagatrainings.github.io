@@ -146,22 +146,24 @@
   };
 
   /* Ce qui était dû dans la semaine jusqu'à aujourd'hui (bilan de la semaine côté client, adhérence côté client et coach).
-     Une séance est due si elle est faite ou si son jour est passé ; repas et habitudes : jours passés seulement.
-     Ce qui reste à venir (avenir) n'est jamais compté contre le client. */
+     Une séance est due si elle est faite ou si son jour est passé. Repas et habitudes : jours passés, plus ce qui est
+     déjà coché aujourd'hui ; ce qui n'est pas encore coché aujourd'hui ne compte pas contre le client. */
   S.duSemaine = function (m, n, t) {
     t = t || S.today();
     var lun = S.lundi(m, n), fin = S.addDays(lun, 7), sc = S.scoreSemaine(m, n, t), jours = sc.joursComptes;
+    var auj = t >= lun && t < fin ? S.iso(t) : null, rj = 0;
     var dues = S.seancesSemaine(m, n).filter(function (s) {
       if (S.faite(m, s)) return true;
       var d = S.datePrevue(m, s); return d ? d < t : t >= fin;
     }).length;
+    if (auj) for (var r = 1; r <= m.nRepas; r++) if (m.repas[auj + '#' + r] === 'ok') rj++;
     return {
       seances: { faits: sc.faites, dus: dues, avenir: sc.seances - dues },
-      repas: { faits: sc.okRepas, dus: jours * m.nRepas, avenir: (7 - jours) * m.nRepas },
+      repas: { faits: sc.okRepas + rj, dus: jours * m.nRepas + rj },
       habitudes: m.habActives.map(function (h) {
-        var c = 0;
+        var c = 0, hj = auj && m.hab[auj + '#' + h.n] ? 1 : 0;
         for (var j = 0; j < jours; j++) if (m.hab[S.iso(S.addDays(lun, j)) + '#' + h.n]) c++;
-        return { label: h.label, faits: c, dus: jours, avenir: 7 - jours };
+        return { label: h.label, faits: c + hj, dus: jours + hj };
       })
     };
   };
