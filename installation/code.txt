@@ -2,10 +2,10 @@
  * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
  * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
  * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
- * Version 4 — 22 décembre 2026 (séances série par série, contacts : prospects, leads, bilans santé, rappels).
+ * Version 5 — 27 décembre 2026 (bilan de départ : le client ajoute son poids et son tour de taille).
  */
 
-var VERSION = '4';
+var VERSION = '5';
 
 var TABS = {
   Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif','nom','anniversaire'],
@@ -311,6 +311,18 @@ var ACTIONS = {
         client_id: c.id, semaine: String(req.semaine), date: now_().slice(0, 10),
         ressenti: req.ressenti, mot: String(req.mot || '').slice(0, 1000), poids: req.poids
       });
+    });
+  },
+
+  /* Bilan de départ : le client ajoute seulement son poids et son tour de taille. */
+  'client.saveMesures': function (req) {
+    return withLock_(function () {
+      var c = clientByToken_(req.jeton);
+      upsert_('Bilans', ['client_id', 'date'], {
+        client_id: c.id, date: c.date_debut, titre: 'Bilan de départ',
+        poids: String(req.poids || '').slice(0, 10), taille: String(req.taille || '').slice(0, 10), modifie_le: now_()
+      });
+      return true;
     });
   },
 

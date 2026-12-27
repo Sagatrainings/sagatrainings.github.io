@@ -130,7 +130,7 @@
       '<span style="position:absolute;top:13px;height:24px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;left:' + pos(mid) + '%"></span>';
     var reste = g.avant ? 16 : 16 - g.sem;
     var rows = g.bilans.map(function (b, i) {
-      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec = m.bilans[S.iso(b.when)], afaire = !rec && n <= 2;
+      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec0 = m.bilans[S.iso(b.when)], rec = rec0 && (rec0.tests || rec0.reponses) ? rec0 : null, afaire = !rec && n <= 2;
       return '<div class="col" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:10px;border:2px solid ' + (afaire || (prochain && !rec) ? 'var(--red)' : 'transparent') + '"><div class="row" style="gap:12px">' +
         '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
@@ -229,7 +229,45 @@
   function lienSur(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
   function sagaDeDate(m, iso) { return Math.max(1, Math.ceil(S.semaineDe(m, S.parse(iso)) / 16)); }
   function bilansDeSaga(m, saga) {
-    return S.bilansSaga(m, saga).map(function (b, i) { return { t: ['Départ', 'Mi-parcours', 'Final'][i], titre: b.t, iso: b.iso, d: b.d, b: S.lireBilan(m.bilans[b.iso]) }; });
+    return S.bilansSaga(m, saga).map(function (b, i) { return { t: ['Départ', 'Mi-parcours', 'Final'][i], titre: b.t, iso: b.iso, d: b.d, b: avecSante(m, b.iso, S.lireBilan(m.bilans[b.iso])) }; });
+  }
+  /* Le bilan santé gratuit sert de bilan de départ : on retrouve la fiche contact du client par son numéro. */
+  function numero(x) { var d = String(x || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; }
+  function santeDe(m) {
+    var n = numero(m.c.whatsapp); if (!n) return null;
+    var c = contacts().filter(function (x) { return x.bilan && numero(x.telephone) === n; })[0]; if (!c) return null;
+    try { return { c: c, r: JSON.parse(c.bilan) || {} }; } catch (e) { return null; }
+  }
+  function estDepart(m, iso) { return iso === S.iso(m.debut); }
+  function avecSante(m, iso, b) { var s = b && estDepart(m, iso) && santeDe(m); if (s) b.r = Object.assign({}, b.r, s.r); return b; }
+  /* Vers l'appli client : seulement l'objectif et les 6 notes. Les commentaires et la santé restent côté coach. */
+  function reponsesClient(r) {
+    var o = {}; if (r.objectif && r.objectif.t) o.objectif = { t: r.objectif.t };
+    S.COMMUNS.forEach(function (k) { if (r[k] && r[k].n) o[k] = { n: r[k].n }; }); return o;
+  }
+  function vDepart(m, bd, sante) {
+    var tests = bd.tests.map(function (x, i) {
+      var u = S.uniteTest(x[0]);
+      return '<div class="row" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><input class="field" data-tn="' + i + '" value="' + E(x[0]) + '" placeholder="Nom du test" style="height:48px;font-size:14px;font-weight:700;text-align:left;padding:0 12px;flex:1;min-width:0">' +
+        '<input class="field" data-tv="' + i + '" value="' + E(x[1]) + '" placeholder="—" style="width:84px;height:48px;font-size:18px;font-weight:700;padding:0 4px"><span class="muted" style="font-size:11px;width:18px">' + u + '</span>' +
+        '<button data-act="btestdel" data-v="' + i + '" aria-label="Retirer ce test" style="width:36px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0">' + ic('x', 14, 'var(--grey)', 2.4) + '</button></div>';
+    }).join('');
+    var mes = [['taille', 'Tour de taille', 'cm'], ['poids', 'Poids', 'kg']].map(function (x) {
+      var v = bd.m[x[0]];
+      return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:14px"><span style="font-weight:600">' + x[1] + '</span>' + (v ? '<span><b>' + E(v) + '</b> ' + x[2] + '</span>' : '<span class="muted" style="font-size:12px">Pas encore rempli</span>') + '</div>';
+    }).join('');
+    var rep = BS_Q.filter(function (q) { var r = sante.r[q.k]; return r && (r.t || r.n); }).map(function (q) {
+      var r = sante.r[q.k];
+      return '<div class="row" style="gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding-top:12px"><span class="col" style="gap:4px;flex:1;min-width:0"><span class="soft" style="font-size:12px;font-weight:600">' + E(q.q) + '</span>' + (r.t ? '<span style="font-size:14px;line-height:1.5">' + E(r.t) + '</span>' : '') + '</span>' +
+        (r.n ? '<span class="oswald" style="font-size:18px;font-weight:600;white-space:nowrap">' + E(r.n) + '<span class="muted" style="font-size:12px"> / 5</span></span>' : '') + '</div>';
+    }).join('');
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
+      '<div class="col"><span class="over">Saga 1 · ' + S.dateLongue(S.parse(bd.date)) + '</span><span class="h1">Bilan de départ</span></div>' +
+      '<div class="card" style="gap:10px"><span class="h3">Ses max</span>' + tests + '<button data-act="btestadd" class="chip" style="align-self:flex-start;margin-top:4px">+ Ajouter un test</button></div>' +
+      '<button class="btn" data-act="bsave">ENREGISTRER</button>' +
+      '<div class="card" style="gap:10px"><div class="col" style="gap:3px"><span class="h3">Ses mesures</span><span class="muted" style="font-size:11px">' + E(m.c.prenom) + ' les remplit dans son appli</span></div>' + mes +
+        '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;gap:12px"><span style="font-size:14px;font-weight:600">Photos</span><input class="field" data-mz="photos" value="' + E(bd.m.photos || '') + '" placeholder="Coller le lien du dossier privé" style="height:44px;font-size:12px;text-align:left;padding:0 10px;flex:1;min-width:0"></div></div>' +
+      '<div class="card" style="gap:12px"><div class="col" style="gap:3px"><span class="h3">Ses réponses</span><span class="muted" style="font-size:11px">Bilan santé' + (sante.c.bilan_date ? ' du ' + S.dateCourte(S.parse(sante.c.bilan_date)) : '') + ' · 5 = au mieux</span></div>' + rep + '</div></main>';
   }
   function noteBtn(k, v, on) {
     return '<button data-act="bnote" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + on + '" aria-label="Note ' + v + ' sur 5" style="width:44px;height:44px;border-radius:12px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + ';font-family:Oswald,sans-serif;font-size:18px;font-weight:600;padding:0">' + v + '</button>';
@@ -244,6 +282,7 @@
   }
   function vBilan() {
     var m = client(), bd = st.bd, type = S.typeBilan(bd.titre), saga = bd.saga;
+    var sante = estDepart(m, bd.date) && santeDe(m); if (sante) return vDepart(m, bd, sante);
     var prec = bilansDeSaga(m, saga).filter(function (x) { return x.iso < bd.date && x.b; });
     var qs = S.QBILAN[type].map(function (q) {
       var cur = bd.r[q.k] || {}, av = '';
@@ -477,6 +516,7 @@
     { k: 'alim', q: 'Alimentation : repas, grignotage, ce qui coince', n: 1 },
     { k: 'energie', q: 'Ton énergie au quotidien', n: 1 },
     { k: 'stress', q: 'Ton stress', n: 1 },
+    { k: 'lacher', q: 'Ce qui pourrait te faire lâcher' },
     { k: 'travail', q: 'Quel est ton travail ?' },
     { k: 'dispos', q: 'Le rythme de ta semaine · tes disponibilités' },
     { k: 'histo', q: 'Ton historique sportif' }
@@ -789,8 +829,10 @@
         lireFormBilan(); var b = st.bd;
         var tests = b.tests.filter(function (x) { return String(x[0]).trim(); }).map(function (x) { return String(x[0]).trim().replace(/\|/g, '/') + ' | ' + String(x[1]).trim().replace(/\|/g, '/'); }).join('\n');
         var payload = { token: st.token, client_id: m.c.id, date: b.date, titre: b.titre, reponses: JSON.stringify(b.r), poids: String(b.m.poids || '').trim(), taille: String(b.m.taille || '').trim(), photos: String(b.m.photos || '').trim(), tests: tests, regularite: String(b.reg || '').trim() };
+        if (estDepart(m, b.date)) { var sd = santeDe(m); if (sd) { payload.reponses = JSON.stringify(reponsesClient(sd.r)); var pm = m.bilans[b.date] || {}; payload.poids = pm.poids || ''; payload.taille = pm.taille || ''; var parClient = true; } }
         m.bilans[b.date] = { date: b.date, titre: b.titre, reponses: payload.reponses, poids: payload.poids, taille: payload.taille, photos: payload.photos, tests: tests, regularite: payload.regularite };
         st.cmpSaga = b.saga; st.view = 'bilans'; window.scrollTo(0, 0); render(); toast('Bilan enregistré');
+        if (parClient) { delete payload.poids; delete payload.taille; }
         ecrire('coach.saveBilan', payload); break;
       case 'savecue':
         var cue = document.getElementById('cue').value.trim(), e = exById(m, st.adj.exId), nx = S.prochainSimilaire(m, e);

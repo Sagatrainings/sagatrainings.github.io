@@ -196,6 +196,19 @@
     var pct = Math.min(100, Math.max(0, (p.xp - p.seuilBas) / (p.seuilHaut - p.seuilBas) * 100));
     return { p: p, pct: pct };
   }
+  /* Bilan de départ : le client ajoute son tour de taille et son poids pendant la première semaine. */
+  function carteMesures(m, t) {
+    var j = S.daysBetween(m.debut, t), r = m.bilans[S.iso(m.debut)] || {};
+    if (j < 0 || j > 6 || (r.poids && r.taille && !st.mesEdit)) return '';
+    var d = st.mesD || (st.mesD = { taille: r.taille || '', poids: r.poids || '' });
+    function champ(k, lab, u, aide) {
+      return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px"><span class="col" style="gap:2px"><span style="font-size:14px;font-weight:600">' + lab + '</span>' + (aide ? '<span class="muted" style="font-size:11px">' + aide + '</span>' : '') + '</span><span class="row" style="gap:6px"><input class="field" data-mes="' + k + '" aria-label="' + lab + '" inputmode="decimal" placeholder="—" value="' + E(d[k]) + '" style="width:84px;height:48px;font-size:18px;font-weight:700"><span class="soft" style="font-size:13px;width:20px">' + u + '</span></span></div>';
+    }
+    return '<div class="card" style="border-radius:20px;gap:10px"><div class="col" style="gap:2px"><span class="over">Ton bilan de départ</span><span class="h2" style="font-size:20px">Tes mesures</span></div>' +
+      champ('taille', 'Tour de taille', 'cm', 'Au niveau du nombril') + champ('poids', 'Poids', 'kg') +
+      '<button class="btn" data-act="mesures" style="height:48px">ENREGISTRER</button></div>';
+  }
+  root.addEventListener('input', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-mes'); if (k && st.mesD) st.mesD[k] = e.target.value; });
   function vAccueil() {
     var m = st.m, t = S.today(), iso = S.iso(t), ci = chapitreInfo(m, t), p = ci.p, cur = p.semaine;
     var avant = S.daysBetween(m.debut, t) < 0;
@@ -230,6 +243,7 @@
       (m.nRepas ? '<div style="display:grid;grid-template-columns:repeat(' + m.nRepas + ',minmax(0,1fr));gap:6px">' + repas + '</div>' : '') +
       (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',minmax(0,1fr));gap:6px">' + habs + '</div>' : '') +
       '</div></div>' +
+      carteMesures(m, t) +
       '<div class="card" style="border-radius:20px;gap:10px"><div class="row" style="gap:14px"><span class="oswald" style="font-size:56px;line-height:1;font-weight:700">' + p.chapitre + '</span>' +
       '<div class="col"><span class="over">Chapitre</span><span class="h2" style="font-size:22px">' + E(p.chapitre ? p.nom : 'Ton histoire commence') + '</span></div></div>' +
       '<div class="bar" style="height:10px"><i style="width:' + ci.pct.toFixed(1) + '%"></i></div>' +
@@ -605,11 +619,11 @@
         return vals.length ? '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span class="soft">' + x[1] + '</span><span>' + (vals.length > 1 ? '<span class="muted">' + E(vals[0]) + '</span> → ' : '') + '<b>' + E(vals[vals.length - 1]) + '</b> ' + x[2] + '</span></div>' : '';
       }).join('');
       detail = '<div class="col" style="gap:12px;padding:4px 0 14px;animation:fadein .25s ease">' +
-        (ress ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton ressenti</span>' + ress + '</div>' : '') +
+        (suite.length ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton objectif</span>' + suite.map(function (o) { return '<span style="font-size:14px;line-height:1.45">' + E(o.replace(/^Ton objectif : /, '')) + '</span>'; }).join('') + '</div>' : '') +
+        (ress ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton ressenti</span><span class="muted" style="font-size:11px">Sur 5 · 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + ress + '</div>' : '') +
         (tests ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes tests</span>' + tests + '</div>' : '') +
-        (suite.length ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">La suite</span>' + suite.map(function (o) { return '<span style="font-size:13px;display:flex;gap:8px;line-height:1.45"><span style="width:6px;height:6px;margin-top:7px;background:var(--red);border-radius:1px;flex-shrink:0"></span>' + E(o) + '</span>'; }).join('') + '</div>' : '') +
         (ph ? '<a href="' + E(ph) + '" target="_blank" rel="noopener" class="btn ghost" style="height:44px;font-size:13px">' + ic('video', 18) + 'Voir tes photos</a>' : '') +
-        (mes ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes mesures</span>' + mes + '</div>' : '') + '</div>';
+        (mes ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes mesures</span>' + mes + (b.iso === S.iso(st.m.debut) && S.daysBetween(st.m.debut, S.today()) <= 6 ? '<button data-act="mesedit" class="chip" style="align-self:flex-start;margin-top:4px">Modifier mes mesures</button>' : '') + '</div>' : '') + '</div>';
     }
     return '<div style="border-top:1px solid var(--line)"><button data-act="bopen" data-v="' + b.iso + '" aria-expanded="' + open + '" class="row" style="gap:10px;padding:9px 0;width:100%;background:none;border:none;color:#fff;text-align:left;min-height:44px">' + tete +
       '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 18, 'var(--grey)') + '</span></button>' + detail + '</div>';
@@ -940,6 +954,13 @@
     switch (a) {
       case 'reload': load(); break;
       case 'go': stopTimer(); st.view = v; st.sheet = null; window.scrollTo(0, 0); render(); break;
+      case 'mesures':
+        var dm = st.mesD || {}, tl = String(dm.taille || '').trim(), pd = String(dm.poids || '').trim(), im = S.iso(m.debut);
+        if (!tl && !pd) { toast('Remplis au moins une mesure'); break; }
+        m.bilans[im] = Object.assign({ date: im, titre: 'Bilan de départ' }, m.bilans[im], { taille: tl, poids: pd });
+        st.mesEdit = false; st.mesD = null; render(); toast('Mesures enregistrées');
+        save('client.saveMesures', { taille: tl, poids: pd }); break;
+      case 'mesedit': st.mesEdit = true; st.mesD = null; st.view = 'accueil'; window.scrollTo(0, 0); render(); break;
       case 'bopen': (st.bOpen = st.bOpen || {})[v] = !(st.bOpen || {})[v]; render(); break;
       case 'bilan':
         var bn = S.semaineCourante(m, S.today()), ex0 = m.bilansSem[bn] || {};
