@@ -68,27 +68,12 @@
 
   /* ---------- Calculs coach ---------- */
   function nonLus(m) { return m.msgs.filter(function (x) { return x.destinataire === 'coach' && x.lu !== 'oui'; }); }
-  /* Adhérence : ce qui était dû jusqu'à aujourd'hui (séances 60 · repas 25 · habitudes 15 ; sans repas : 80 · 20). */
-  function adherence(m, n, t) {
-    if (n < 1) return null;
-    var fin = S.addDays(S.lundi(m, n), 7), sc = S.scoreSemaine(m, n, t);
-    var dues = S.seancesSemaine(m, n).filter(function (s) {
-      if (S.faite(m, s)) return true;
-      var d = S.datePrevue(m, s); return d ? d < t : t >= fin;
-    });
-    var parts = [];
-    if (dues.length) parts.push([m.sansRepas ? 80 : 60, dues.filter(function (s) { return S.faite(m, s); }).length / dues.length]);
-    if (!m.sansRepas && sc.joursComptes) parts.push([25, sc.okRepas / (sc.joursComptes * m.nRepas)]);
-    if (sc.possibles) parts.push([m.sansRepas ? 20 : 15, sc.coches / sc.possibles]);
-    var p = 0, v = 0; parts.forEach(function (x) { p += x[0]; v += x[0] * x[1]; });
-    return p ? Math.round(v / p * 100) : 100; // rien de dû pour l'instant (lundi matin) : 100 %
-  }
   function suivi(m) {
     var t = S.today(), cur = S.semaineCourante(m, t);
-    if (S.daysBetween(m.debut, t) < 0) return { retard: 0, adh: null, prev: null };
-    return { retard: S.enRetard(m, t).length, adh: adherence(m, cur, t), prev: cur > 1 ? adherence(m, cur - 1, t) : null };
+    if (S.daysBetween(m.debut, t) < 0) return { retard: 0, adh: null, sem: null, prev: null };
+    return { retard: S.enRetard(m, t).length, adh: S.adherenceTotale(m, t), sem: S.adherenceDue(m, cur, t), prev: S.adherenceDue(m, cur - 1, t) };
   }
-  function couleurAdh(a) { return a === null ? 'var(--grey)' : a >= 80 ? '#3DBE7A' : a >= 50 ? '#F0A23B' : '#FF6B6B'; }
+  var couleurAdh = S.couleurAdh;
   function client() { return st.clients.filter(function (c) { return c.c.id === st.cid; })[0]; }
   function exById(m, id) { return m.raw.exercices.filter(function (e) { return e.id === id; })[0]; }
   function seanceById(m, id) { return m.seances.filter(function (s) { return s.id === id; })[0]; }
@@ -389,8 +374,8 @@
         ? '<div class="row" style="font-size:13px;font-weight:700;color:#FF6B6B;background:rgba(217,37,37,.14);border-radius:10px;padding:8px 10px"><span class="dot" style="width:8px;height:8px"></span>' + r.s.retard + ' séance' + (r.s.retard > 1 ? 's' : '') + ' en retard</div>'
         : '<span style="font-size:12px;color:#3DBE7A;font-weight:600">✓ Séances à jour</span>';
       var barre = avant || a === null ? '' :
-        '<div class="col" style="gap:5px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence <span style="font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
-        (r.s.prev !== null ? '<span class="muted" style="font-size:11px">Sem. dernière ' + r.s.prev + ' %</span>' : '') + '</div>' +
+        '<div class="col" style="gap:5px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence totale <span style="white-space:nowrap;font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
+        (r.s.sem !== null ? '<span class="soft" style="font-size:12px">Cette semaine ' + r.s.sem + '\u00a0%</span>' : r.s.prev !== null ? '<span class="soft" style="font-size:12px">Sem. dernière ' + r.s.prev + '\u00a0%</span>' : '') + '</div>' +
         '<span style="height:6px;border-radius:3px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:6px;border-radius:3px;width:' + a + '%;background:' + couleurAdh(a) + '"></span></span></div>';
       return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="card" style="gap:10px;border:2px solid ' + (flag ? 'var(--red)' : 'transparent') + '">' +
         '<div class="between"><div class="col"><span class="h2" style="font-size:20px;text-transform:none">' + E(nomComplet(m.c)) + '</span><span class="muted" style="font-size:12px">' + (avant ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' +

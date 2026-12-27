@@ -127,10 +127,12 @@
     else if (v === 'planning') h = vPlanning();
     else if (v === 'bravo') h = vBravo();
     else if (v === 'bilan') h = vBilan();
+    else if (v === 'bilanfait') h = vBilanFait();
+    else if (v === 'bilancourbe') h = vCourbe();
     else h = vAccueil();
-    var full = v === 'workout' || v === 'planning' || v === 'bravo' || v === 'bilan' || v === 'seance';
+    var full = v === 'workout' || v === 'planning' || v === 'bravo' || v === 'bilan' || v === 'bilanfait' || v === 'bilancourbe' || v === 'seance';
     var key = v + '|' + (st.histWeek || '') + '|' + (v === 'seance' ? st.seanceId : ''), sk = st.sheet ? st.sheet.type + (st.sheet.id || '') : '';
-    var onglets = ['accueil', 'semaine', 'nutrition', 'historique'], prof = { passee: 1, seance: 1, planning: 1, bilan: 1, workout: 2, bravo: 2 };
+    var onglets = ['accueil', 'semaine', 'nutrition', 'historique'], prof = { passee: 1, seance: 1, planning: 1, bilan: 1, bilanfait: 1, bilancourbe: 2, workout: 2, bravo: 2 };
     var pos = { key: key, lvl: prof[v] || 0, idx: onglets.indexOf(v) };
     var fermeVolet = !sk && st.lastSheet && key === st.lastKey;
     root.classList.toggle('static', key === st.lastKey);
@@ -149,13 +151,14 @@
   }
 
   S.swipeRetour(root, function () { return st.lastPos && st.lastPos.lvl > 0 && !tuto; }, function () {
+    if (st.view === 'bilancourbe') { st.view = 'bilanfait'; window.scrollTo(0, 0); render(); return; }
     if (histo.profondeur() > 0) { history.back(); return; }
     var parent = { seance: 'semaine', passee: 'historique', workout: 'seance' }[st.view] || 'accueil';
     if (st.view === 'workout') stopTimer();
     st.view = parent; window.scrollTo(0, 0); render();
   });
   var histo = S.historique({
-    key: function () { return st.view + '|' + (st.histWeek || '') + '|' + (st.view === 'seance' ? st.seanceId : '') + '|' + (st.sheet ? st.sheet.type + (st.sheet.id || '') : ''); },
+    key: function () { return (st.view === 'bilanfait' || st.view === 'bilancourbe' ? 'bilan' : st.view) + '|' + (st.histWeek || '') + '|' + (st.view === 'seance' ? st.seanceId : '') + '|' + (st.sheet ? st.sheet.type + (st.sheet.id || '') : ''); },
     snap: function () { return { view: st.view, histWeek: st.histWeek, sheet: st.sheet, run: st.run, seanceId: st.seanceId }; },
     restore: function (s) {
       if (s.view !== st.view) { stopTimer(); window.scrollTo(0, 0); }
@@ -574,7 +577,7 @@
     var habs = m.habActives.map(function (h, hi) { return '<div class="between" style="font-size:13px;border-top:1px solid var(--line);padding-top:8px"><span class="row" style="gap:8px;font-weight:700"><i style="width:10px;height:10px;border-radius:50%;background:' + (HABC[hi] || HABC[0]) + '"></i>' + E(h.label) + '</span><span class="soft">' + E(h.objectif) + '</span></div>'; }).join('');
     return '<main class="screen"><div class="col"><span class="over">Semaine ' + (((cur - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Suivi</span></div>' +
       '<div class="card" style="gap:8px;padding:14px 12px"><div class="grid8">' + head + rows + (hrows ? (rows ? '<span class="gsep"></span>' : '') + hrows : '') + '</div></div>' +
-      (m.bilansSem[cur] ? '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">Envoyé à Geoffrey</span></span><span class="okdot" style="width:26px;height:26px">' + ic('check', 14, '#fff', 3) + '</span></div>'
+      (m.bilansSem[cur] ? '<a href="#" data-act="bilanvoir" data-v="nutrition" class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">Envoyé · voir ton adhérence</span></span><span class="okdot" style="width:26px;height:26px">' + ic('check', 14, '#fff', 3) + '</span></a>'
         : S.bilanOuvert(m, t) ? '<a href="#" data-act="bilan" data-v="nutrition" class="card" style="background:var(--red);flex-direction:row;justify-content:space-between;align-items:center"><span class="col"><span class="over" style="color:#fff">À faire ce week-end</span><span class="oswald" style="font-size:19px">TON BILAN DE LA SEMAINE</span></span>' + ic('chev', 24, '#fff', 2.2) + '</a>'
         : '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;background:transparent;border:1.5px solid var(--line)"><span class="col"><span style="font-size:13px;font-weight:700;color:var(--soft)">Ton bilan de la semaine</span><span class="muted" style="font-size:12px">S\'ouvre samedi</span></span>' + ic('lock', 18, 'var(--grey)') + '</div>') +
       (m.sansRepas ? '' : '<div class="card" style="gap:12px"><span class="h3">Ton plan alimentaire</span>' + (m.journee.length ? plan : '<span class="muted" style="font-size:13px;padding:8px 0">Ton plan alimentaire arrive bientôt.</span>') + '</div>') +
@@ -687,22 +690,15 @@
 
   /* Bilan de la semaine (samedi et dimanche) */
   var RESSENTIS = [['1', 'Dur'], ['2', 'Moyen'], ['3', 'Correct'], ['4', 'Bien'], ['5', 'Top']];
-  function camembert3(fait, possible, total, couleur, sombre, taille, label, detail) {
-    var a = total ? fait / total * 100 : 0, b = total ? (fait + possible) / total * 100 : 0;
-    return '<div class="col" style="align-items:center;gap:6px"><div class="pie" style="width:' + taille + 'px;height:' + taille + 'px;background:conic-gradient(' + couleur + ' 0 ' + a.toFixed(1) + '%,' + sombre + ' ' + a.toFixed(1) + '% ' + b.toFixed(1) + '%,var(--slate) ' + b.toFixed(1) + '% 100%)"><span style="font-size:' + (taille > 90 ? 16 : 11) + 'px">' + fait + '/' + total + '</span></div>' +
-      '<span style="font-size:' + (taille > 90 ? 13 : 11) + 'px;font-weight:700;text-align:center">' + E(label) + '</span>' + (detail ? '<span class="muted" style="font-size:11px">' + E(detail) + '</span>' : '') + '</div>';
+  /* Camembert « faits / dus » : ce qui reste à venir est écrit dessous, jamais compté comme raté. */
+  function camembertDu(x, couleur, taille, label, unite) {
+    var pc = x.dus ? x.faits / x.dus * 100 : 0, grand = taille > 90;
+    return '<div class="col" style="align-items:center;gap:6px"><div class="pie" style="width:' + taille + 'px;height:' + taille + 'px;background:conic-gradient(' + couleur + ' 0 ' + pc.toFixed(1) + '%,var(--slate) ' + pc.toFixed(1) + '% 100%)"><span style="font-size:' + (grand ? 20 : 14) + 'px">' + (x.dus ? x.faits + '/' + x.dus : '–') + '</span></div>' +
+      '<span style="font-size:' + (grand ? 14 : 12) + 'px;font-weight:700;text-align:center">' + E(label) + '</span>' +
+      (x.avenir ? '<span class="soft" style="font-size:' + (grand ? 12 : 11) + 'px;text-align:center">' + x.avenir + (unite ? ' ' + unite + (x.avenir > 1 && unite !== 'repas' ? 's' : '') : '') + ' à venir</span>' : '') + '</div>';
   }
   function vBilan() {
     var m = st.m, t = S.today(), n = S.semaineCourante(m, t), lun = S.lundi(m, n), dr = st.bilanDraft;
-    var ss = S.seancesSemaine(m, n), faites = ss.filter(function (s) { return S.faite(m, s); }).length;
-    var jPasses = Math.min(7, S.daysBetween(lun, t)), ok = 0, ko = 0;
-    for (var j = 0; j <= jPasses && j < 7; j++) for (var r = 1; r <= m.nRepas; r++) { var v = m.repas[S.iso(S.addDays(lun, j)) + '#' + r]; if (v === 'ok') ok++; else if (j < jPasses) ko++; }
-    var totR = 7 * m.nRepas;
-    var habs = m.habActives.map(function (h, i) {
-      var c = 0, rate = 0;
-      for (var j = 0; j < 7; j++) { var iso = S.iso(S.addDays(lun, j)); if (m.hab[iso + '#' + h.n]) c++; else if (j < jPasses) rate++; }
-      return camembert3(c, 7 - c - rate, 7, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', ['#1A3555', '#22426A', '#2E5078'][i] || '#1A3555', 64, h.label);
-    }).join('');
     var notes = RESSENTIS.map(function (x) {
       var on = dr.ressenti === x[0];
       return '<button data-act="bres" data-v="' + x[0] + '" aria-pressed="' + on + '" style="height:58px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + '"><span class="oswald" style="font-size:20px">' + x[0] + '</span><span style="font-size:9px;font-weight:600">' + x[1] + '</span></button>';
@@ -714,11 +710,53 @@
       '<label class="soft" style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:6px">Un mot sur ta semaine (facultatif)<textarea class="field" id="bmot" rows="2">' + E(dr.mot || '') + '</textarea></label></div>' +
       '<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between"><span class="col"><span class="soft" style="font-size:12px;font-weight:600">Ton poids (facultatif)</span><span class="row muted" style="font-size:11px;gap:5px">' + ic('lock', 13, 'var(--grey)') + 'Visible par Geoffrey seulement</span></span>' +
       '<span class="row" style="gap:6px"><input class="field" id="bpoids" inputmode="decimal" placeholder="—" value="' + E(dr.poids || '') + '" style="width:84px;height:48px;font-size:18px;font-weight:700"><span class="soft" style="font-size:13px">kg</span></span></div>' +
-      '<div class="card" style="gap:16px"><span class="h3">Ta semaine</span><div style="display:grid;grid-template-columns:' + (m.sansRepas ? '1fr' : '1fr 1fr') + ';gap:10px">' +
-      camembert3(faites, ss.length - faites, ss.length, 'var(--red)', '#4A1C26', 104, 'Séances') +
-      (m.sansRepas ? '' : camembert3(ok, totR - ok - ko, totR, '#3DBE7A', '#1C4634', 104, 'Nutrition')) + '</div>' +
-      (habs ? '<div style="display:grid;grid-template-columns:repeat(' + m.habActives.length + ',1fr);gap:8px">' + habs + '</div>' : '') + '</div>' +
-      '<button class="btn" data-act="bsend"' + (dr.ressenti ? '' : ' disabled') + '>ENVOYER À GEOFFREY</button></main>';
+      '<button class="btn" data-act="bsend"' + (dr.ressenti ? '' : ' disabled') + '>VALIDER</button></main>';
+  }
+  /* Résultat affiché une fois le bilan validé : même adhérence que dans l'appli coach. */
+  function vBilanFait() {
+    var m = st.m, t = S.today(), n = S.semaineCourante(m, t), lun = S.lundi(m, n), d = S.duSemaine(m, n, t), a = S.adherence(m, n, t), col = S.couleurAdh(a);
+    var reste = d.seances.avenir || d.habitudes.some(function (h) { return h.avenir; }) || (!m.sansRepas && d.repas.avenir);
+    var habs = d.habitudes.map(function (h, i) { return camembertDu(h, ['#3F8FE0', '#6FB0F2', '#A6D2FA'][i] || '#3F8FE0', 80, h.label, 'jour'); }).join('');
+    return '<main class="screen" style="padding-bottom:40px">' + backLink('Fermer', 'go', st.bilanRetour || 'accueil') +
+      '<div class="col"><span class="over">Semaine ' + (((n - 1) % 16) + 1) + ' · ' + S.plage(lun, S.addDays(lun, 6)) + '</span><span class="h1">Ta semaine</span></div>' +
+      '<div class="card" style="gap:10px"><div class="between" style="align-items:baseline"><span class="h3">Ton adhérence</span><span class="oswald" style="font-size:44px;line-height:1;font-weight:700;color:' + col + '">' + a + ' %</span></div>' +
+      '<span style="height:10px;border-radius:5px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:10px;border-radius:5px;width:' + a + '%;background:' + col + '"></span></span>' +
+      (reste ? '<span class="soft" style="font-size:12px;line-height:1.45">Calculée jusqu\'à hier, plus tes séances déjà faites. Ce qui est à venir ne compte pas contre toi.</span>' : '') + '</div>' +
+      '<div class="card"><div style="display:grid;grid-template-columns:' + (m.sansRepas ? '1fr' : '1fr 1fr') + ';gap:10px">' +
+      camembertDu(d.seances, 'var(--red)', 112, 'Entraînement', 'séance') + (m.sansRepas ? '' : camembertDu(d.repas, '#3DBE7A', 112, 'Nutrition', 'repas')) + '</div></div>' +
+      (habs ? '<div class="card" style="gap:14px"><span class="h3">Tes habitudes</span><div style="display:grid;grid-template-columns:repeat(' + d.habitudes.length + ',1fr);gap:8px">' + habs + '</div></div>' : '') +
+      '<button class="btn" data-act="courbe">VOIR MON ÉVOLUTION</button></main>';
+  }
+  /* Dernier écran : l'adhérence de chaque semaine depuis le début. Toucher une semaine affiche sa valeur. */
+  function vCourbe() {
+    var m = st.m, t = S.today(), pts = S.courbeAdherence(m, t), der = pts.length ? pts[pts.length - 1].n : 1, N = Math.max(der, 4);
+    var W = 330, H = 230, g = 34, d = 14, h = 26, b = 28, pas = (W - g - d - 20) / (N - 1);
+    var X = function (n) { return g + 10 + (n - 1) * pas; }, Y = function (a) { return h + (H - h - b) * (1 - a / 100); };
+    var sel = pts.filter(function (p) { return p.n === st.courbeSel; })[0] || pts[pts.length - 1];
+    var svg = '<rect x="' + g + '" y="' + Y(100) + '" width="' + (W - g - d) + '" height="' + (Y(80) - Y(100)) + '" fill="#3DBE7A" opacity=".13"/>';
+    [0, 50, 80, 100].forEach(function (v) {
+      svg += '<line x1="' + g + '" x2="' + (W - d) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 80 ? '#3DBE7A' : 'var(--line)') + '" stroke-width="1"/>' +
+        '<text x="' + (g - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--soft)">' + v + '</text>';
+    });
+    var saut = Math.ceil(N / 8);
+    for (var n = 1; n <= N; n++) if ((n - 1) % saut === 0) svg += '<text x="' + X(n) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="' + (n <= der ? 'var(--soft)' : 'var(--grey)') + '">S' + n + '</text>';
+    if (pts.length > 1) svg += '<polyline fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts.map(function (p) { return X(p.n).toFixed(1) + ',' + Y(p.a).toFixed(1); }).join(' ') + '"/>';
+    var ray = pas < 12 ? 3 : 5;
+    pts.forEach(function (p, i) {
+      var av = pts[i - 1], ap = pts[i + 1], bas = (av || ap) && (!av || av.a > p.a) && (!ap || ap.a >= p.a);
+      var c = S.couleurAdh(p.a), on = p === sel, r = on ? ray + 2 : ray;
+      svg += '<circle cx="' + X(p.n).toFixed(1) + '" cy="' + Y(p.a).toFixed(1) + '" r="' + r + '" fill="' + (p.cours ? 'var(--card)' : c) + '" stroke="' + (p.cours ? c : 'var(--card)') + '" stroke-width="' + (p.cours ? 3 : 2) + '"/>' +
+        (N <= 8 || on ? '<text x="' + X(p.n).toFixed(1) + '" y="' + (bas ? Y(p.a) + r + 14 : Y(p.a) - r - 6).toFixed(1) + '" text-anchor="middle" stroke="var(--card)" stroke-width="3" paint-order="stroke" font-size="12" font-weight="700" fill="#fff">' + p.a + '</text>' : '') +
+        '<rect data-act="courbesel" data-v="' + p.n + '" x="' + (X(p.n) - pas / 2).toFixed(1) + '" y="0" width="' + pas.toFixed(1) + '" height="' + H + '" fill="transparent" style="cursor:pointer"/>';
+    });
+    var phrase = pts.length < 2 ? 'C\'est ton premier point. La courbe se dessine à partir de la semaine prochaine.' : 'Dans la zone verte (80 % et plus), tu es sur la bonne voie. 100 %, c\'est une semaine sans aucun écart.';
+    return '<main class="screen" style="padding-bottom:40px">' + backLink('Ta semaine', 'courberetour') +
+      '<div class="col"><span class="over">Depuis le ' + S.dateCourte(m.debut) + '</span><span class="h1">Ton évolution</span></div>' +
+      '<div class="card" style="gap:12px"><div class="col" style="gap:4px"><span class="h3">Ton adhérence par semaine</span>' +
+      (sel ? '<span class="soft" style="font-size:13px">Semaine ' + sel.n + (sel.cours ? ' (en cours)' : '') + ' <b style="color:#fff">' + sel.a + '\u00a0%</b></span>' : '') + '</div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="' + E('Adhérence par semaine : ' + pts.map(function (p) { return 'semaine ' + p.n + ', ' + p.a + ' %'; }).join(' ; ')) + '">' + svg + '</svg>' +
+      '<span class="soft" style="font-size:13px;line-height:1.45">' + phrase + '</span></div>' +
+      '<button class="btn" data-act="go" data-v="' + E(st.bilanRetour || 'accueil') + '">TERMINÉ</button></main>';
   }
 
   /* Bulles de tuto : à la première ouverture de chaque écran, Geoffrey explique chaque zone, de haut en bas. */
@@ -962,6 +1000,10 @@
         save('client.saveMesures', { taille: tl, poids: pd }); break;
       case 'mesedit': st.mesEdit = true; st.mesD = null; st.view = 'accueil'; window.scrollTo(0, 0); render(); break;
       case 'bopen': (st.bOpen = st.bOpen || {})[v] = !(st.bOpen || {})[v]; render(); break;
+      case 'courbe': st.view = 'bilancourbe'; st.courbeSel = 0; window.scrollTo(0, 0); render(); break;
+      case 'courberetour': st.view = 'bilanfait'; window.scrollTo(0, 0); render(); break;
+      case 'courbesel': st.courbeSel = +v; render(); break;
+      case 'bilanvoir': st.bilanRetour = v || 'accueil'; st.view = 'bilanfait'; window.scrollTo(0, 0); render(); break;
       case 'bilan':
         var bn = S.semaineCourante(m, S.today()), ex0 = m.bilansSem[bn] || {};
         st.bilanDraft = { ressenti: ex0.ressenti || '', mot: ex0.mot || '', poids: ex0.poids || '' }; st.bilanRetour = v || 'accueil';
@@ -974,7 +1016,7 @@
         bd.mot = ((document.getElementById('bmot') || {}).value || '').trim(); bd.poids = ((document.getElementById('bpoids') || {}).value || '').trim();
         if (!bd.ressenti) return;
         m.bilansSem[wn] = { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids, date: S.iso(S.today()) };
-        st.view = st.bilanRetour || 'accueil'; window.scrollTo(0, 0); render(); toast('Bilan envoyé à Geoffrey');
+        st.view = 'bilanfait'; window.scrollTo(0, 0); render(); toast('Bilan envoyé à Geoffrey');
         save('client.saveBilanSemaine', { semaine: wn, ressenti: bd.ressenti, mot: bd.mot, poids: bd.poids }); break;
       case 'seance': stopTimer(); st.view = 'seance'; st.seanceId = v; st.sheet = null; window.scrollTo(0, 0); render(); break;
       case 'jour': st.jourAnim = v > st.jour ? 'r' : v < st.jour ? 'l' : ''; st.jour = v; render(); st.jourAnim = ''; break;

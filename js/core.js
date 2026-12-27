@@ -145,6 +145,54 @@
     };
   };
 
+  /* Ce qui était dû dans la semaine jusqu'à aujourd'hui (bilan de la semaine côté client, adhérence côté client et coach).
+     Une séance est due si elle est faite ou si son jour est passé ; repas et habitudes : jours passés seulement.
+     Ce qui reste à venir (avenir) n'est jamais compté contre le client. */
+  S.duSemaine = function (m, n, t) {
+    t = t || S.today();
+    var lun = S.lundi(m, n), fin = S.addDays(lun, 7), sc = S.scoreSemaine(m, n, t), jours = sc.joursComptes;
+    var dues = S.seancesSemaine(m, n).filter(function (s) {
+      if (S.faite(m, s)) return true;
+      var d = S.datePrevue(m, s); return d ? d < t : t >= fin;
+    }).length;
+    return {
+      seances: { faits: sc.faites, dus: dues, avenir: sc.seances - dues },
+      repas: { faits: sc.okRepas, dus: jours * m.nRepas, avenir: (7 - jours) * m.nRepas },
+      habitudes: m.habActives.map(function (h) {
+        var c = 0;
+        for (var j = 0; j < jours; j++) if (m.hab[S.iso(S.addDays(lun, j)) + '#' + h.n]) c++;
+        return { label: h.label, faits: c, dus: jours, avenir: 7 - jours };
+      })
+    };
+  };
+  /* Adhérence en % de ce qui était dû (séances 60 · repas 25 · habitudes 15 ; sans repas : 80 · 20). Même calcul client et coach.
+     null si rien n'était dû. Plusieurs semaines : tout ce qui a été fait sur tout ce qui était dû. */
+  function pctAdherence(m, semaines, t) {
+    var f = [0, 0, 0], du = [0, 0, 0], poids = m.sansRepas ? [80, 0, 20] : [60, 25, 15], p = 0, v = 0;
+    semaines.forEach(function (n) {
+      var d = S.duSemaine(m, n, t);
+      f[0] += d.seances.faits; du[0] += d.seances.dus; f[1] += d.repas.faits; du[1] += d.repas.dus;
+      d.habitudes.forEach(function (h) { f[2] += h.faits; du[2] += h.dus; });
+    });
+    poids.forEach(function (x, i) { if (x && du[i]) { p += x; v += x * (f[i] / du[i]); } });
+    return p ? Math.round(v / p * 100) : null;
+  }
+  S.adherenceDue = function (m, n, t) { return n < 1 ? null : pctAdherence(m, [n], t); };
+  /* Adhérence d'une semaine ; rien de dû pour l'instant (lundi matin) : 100 %. */
+  S.adherence = function (m, n, t) { if (n < 1) return null; var a = pctAdherence(m, [n], t); return a === null ? 100 : a; };
+  /* Adhérence depuis le début (appli coach). */
+  S.adherenceTotale = function (m, t) {
+    var l = [], cur = S.semaineDe(m, t); for (var n = 1; n <= cur; n++) l.push(n);
+    var a = pctAdherence(m, l, t); return a === null ? 100 : a;
+  };
+  /* Une valeur par semaine depuis le début (semaines où rien n'était dû : absentes). */
+  S.courbeAdherence = function (m, t) {
+    var l = [], cur = S.semaineDe(m, t);
+    for (var n = 1; n <= cur; n++) { var a = S.adherenceDue(m, n, t); if (a !== null) l.push({ n: n, a: a, cours: n === cur }); }
+    return l;
+  };
+  S.couleurAdh = function (a) { return a === null ? 'var(--grey)' : a >= 80 ? '#3DBE7A' : a >= 50 ? '#F0A23B' : '#FF6B6B'; };
+
   S.semaineCourante = function (m, today) { return Math.max(1, S.semaineDe(m, today || S.today())); };
 
   /* Progression complète : XP cumulée, chapitre, dates de déblocage. */
