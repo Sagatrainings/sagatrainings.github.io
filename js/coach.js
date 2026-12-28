@@ -449,8 +449,9 @@
   /* Le minuteur de l'appli client lit la durée dans le nom du WOD : « AMRAP 12 min », « For time · cap 18 min ». */
   function nomWod(e) {
     var lab = WODS.filter(function (x) { return x[0] === e.format; })[0][1], n = String(e.nom || '').trim(), d = String(e.duree || '').replace(/\D/g, ''), re = /(\d+)(\s*(?:min|'))/i;
-    n = n.replace(/amrap|emom|for time|hiit/i, lab);
-    if (n.toLowerCase().indexOf(lab.toLowerCase()) < 0) n = n ? n + ' · ' + lab : lab;
+    var exmom = e.format === 'emom' && /\be\d+mom\b/i.test(n); /* « E5MOM » reste tel quel */
+    if (!exmom) n = n.replace(/amrap|\be\d*mom\b|for time|hiit/i, lab);
+    if (!exmom && n.toLowerCase().indexOf(lab.toLowerCase()) < 0) n = n ? n + ' · ' + lab : lab;
     if (!d) return n.replace(/\s*(?:·\s*cap\s*)?\d+\s*(?:min|')/i, '').trim();
     if (re.test(n)) return n.replace(re, d + '$2');
     return n + (e.format === 'fortime' ? ' · cap ' : ' ') + d + ' min';

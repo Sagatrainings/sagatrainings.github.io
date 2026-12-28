@@ -941,11 +941,81 @@
 
   /* Workout (cardio + minuteur) */
   function dureeMin(e) { var x = String(e.nom + ' ' + e.cible).match(/(\d+)\s*(min|')/i); return x ? +x[1] : 0; }
+  /* Intervalles d'un WOD (HIIT et EMOM), lus dans le nom, la cible et le contenu. null = minuteur simple.
+     HIIT : « 40 s / 20 s » + « 10 × », « 4 × 8 min » ou « 3 tours » dans la cible. Récup entre blocs = le temps qui reste.
+     EMOM : « EMOM 40 min » = 1 min, « E5MOM 25 min » = 5 min. Une ligne par minute si le contenu commence par « Min 1 » ou si la consigne parle de rotation. */
+  function planWod(e) {
+    var f = String(e.format).toLowerCase(), total = dureeMin(e) * 60, cible = String(e.cible || ''), l = [];
+    if (!total) return null;
+    var lignes = S.lignes(e.contenu).map(function (x) { return x.map(function (y) { return String(y || '').trim(); }); });
+    function detail(x) { return x.slice(1).filter(function (y) { return y && !/^\d+\s*s$/i.test(y); }).join(' · '); }
+    function pause(n) { return /^(repos|r[ée]cup|tr[èe]s facile)/i.test(n); }
+    if (f === 'emom') {
+      var x = String(e.nom).match(/\be(\d*)mom\b/i), pas = (x && +x[1] || 1) * 60, n = total / pas;
+      if (n !== Math.floor(n)) return null;
+      var min = lignes.length > 0 && lignes.every(function (y) { return /^min\s*\d+/i.test(y[0]); });
+      var rot = pas === 60 && lignes.length > 1 && (min || /rotation/i.test(e.consigne || ''));
+      for (var i = 0; i < n; i++) {
+        var li = rot ? lignes[i % lignes.length] : lignes.length === 1 || pas > 60 ? lignes[0] : null, t = rot ? Math.floor(i / lignes.length) : i;
+        var nom = li ? li[0].replace(/^min\s*\d+\s*[·:\-]?\s*/i, '') : 'Minute ' + (i + 1), det = li ? detail(li) : '';
+        var plus = det.match(/^(\d+),? puis \+\s*(\d+) par tour/i);
+        if (plus) det = String(+plus[1] + t * +plus[2]);
+        if (!nom) { nom = det || 'Minute ' + (i + 1); det = ''; }
+        if (/^\d+$/.test(det)) det += ' reps';
+        l.push({ dur: pas, repos: pause(nom), nom: nom, det: det,
+          pos: rot ? 'Tour ' + (t + 1) + ' / ' + Math.ceil(n / lignes.length) + ' · minute ' + (i + 1) + ' / ' + n : (pas > 60 ? 'Tour ' : 'Minute ') + (i + 1) + ' / ' + n });
+      }
+    } else if (f === 'hiit') {
+      var c = cible.match(/(\d+)\s*s\s*\/\s*(\d+)\s*s/i); if (!c) return null;
+      var eff = +c[1], rep = +c[2], duo = eff + rep, blocs = 1, parBloc = 0, mot = 'Bloc ', y;
+      var mv = lignes.filter(function (z) { return z[0] && !pause(z[0]) && !/^effort$/i.test(z[0]); });
+      var off = lignes.filter(function (z) { return pause(z[0]); })[0];
+      if ((y = cible.match(/(\d+)\s*[×x]\s*(\d+)\s*min/i))) { blocs = +y[1]; parBloc = +y[2] * 60 / duo; }
+      else if ((y = cible.match(/(\d+)\s*tours?/i)) && mv.length) { blocs = +y[1]; parBloc = mv.length; mot = 'Tour '; }
+      else if ((y = cible.match(/(\d+)\s*[×x]\s*\d+\s*s/i))) parBloc = +y[1];
+      else parBloc = total / duo;
+      var recup = blocs > 1 ? (total - blocs * parBloc * duo) / (blocs - 1) : 0;
+      if (!parBloc || parBloc !== Math.floor(parBloc) || recup < 0 || (blocs === 1 && parBloc * duo !== total)) return null;
+      for (var b = 0; b < blocs; b++) {
+        for (var k = 0; k < parBloc; k++) {
+          var q = mv.length ? mv[k % mv.length] : null, pos = (blocs > 1 ? mot + (b + 1) + ' / ' + blocs + ' · ' : '') + 'intervalle ' + (k + 1) + ' / ' + parBloc;
+          pos = pos.charAt(0).toUpperCase() + pos.slice(1);
+          l.push({ dur: eff, repos: false, nom: q ? q[0] : 'Effort', det: q ? detail(q) : '', pos: pos });
+          if (rep) l.push({ dur: rep, repos: true, nom: off ? off[0] : 'Repos', det: '', pos: pos });
+        }
+        if (recup && b < blocs - 1) l.push({ dur: recup, repos: true, nom: 'Récup', det: '', pos: mot + (b + 1) + ' / ' + blocs + ' terminé' });
+      }
+    } else return null;
+    var d = 0; l.forEach(function (z) { z.debut = d; d += z.dur; });
+    return l.length && Math.abs(d - total) < 1 ? l : null;
+  }
+  function horloge(s) { return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + Math.floor(s % 60)).slice(-2); }
+  function dureeCourte(s) { return s >= 60 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + s % 60 : '') : s + ' s'; }
+  function etatPlan(l, el) {
+    var i = 0; while (i < l.length - 1 && el >= l[i + 1].debut) i++;
+    var p = l[i], nx = l[i + 1], fin = l[l.length - 1].debut + l[l.length - 1].dur, fini = el >= fin;
+    return { i: i, p: p, fini: fini, reste: fini ? 0 : Math.ceil(p.debut + p.dur - el), pct: Math.min(100, el / fin * 100).toFixed(1),
+      cls: 'ivl' + (fini ? ' fini' : p.repos ? ' repos' : ''), nom: fini ? 'Terminé' : p.nom, det: fini ? '' : p.det,
+      suite: fini ? '' : nx ? 'Ensuite : ' + nx.nom + (nx.det ? ' · ' + nx.det : '') + (nx.dur !== p.dur ? ' · ' + dureeCourte(nx.dur) : '') : 'Dernier intervalle',
+      temps: horloge(Math.min(el, fin)) + ' / ' + horloge(fin) };
+  }
+  function htmlPlan(l, el) {
+    var t = etatPlan(l, el);
+    return '<div class="' + t.cls + '" id="ivl"><span class="ivpos" id="ivpos">' + E(t.p.pos) + '</span><span class="oswald ivnom" id="ivnom">' + E(t.nom) + '</span><span class="ivdet" id="ivdet">' + E(t.det) + '</span>' +
+      '<span class="oswald ivclock" id="clock">' + horloge(t.reste) + '</span><span class="ivsuite" id="ivsuite">' + E(t.suite) + '</span></div>' +
+      '<div class="between" style="width:100%;font-size:12px"><span class="muted">Temps total</span><span class="soft" id="ivtemps" style="font-weight:600">' + t.temps + '</span></div>';
+  }
+  /* Case « score » : seulement si la consigne contient « Score : … » (HIIT et EMOM). */
+  function scoreDe(e) {
+    var x = ['hiit', 'emom'].indexOf(String(e.format).toLowerCase()) >= 0 && String(e.consigne || '').match(/score\s*:\s*([^.\n]+)/i);
+    return x ? { lab: x[1].trim().charAt(0).toUpperCase() + x[1].trim().slice(1), unite: /calorie|\bcal\b/i.test(x[1]) ? 'cal' : '' } : null;
+  }
   function vWorkout() {
     var e = findEx(st.run.id), f = String(e.format).toLowerCase(), r = st.m.retEx[e.id] || {};
     var w = st.run, total = dureeMin(e) * 60;
     var el = w.before + (w.running ? (Date.now() - w.startAt) / 1000 : 0);
-    var countUp = f === 'fortime';
+    var countUp = f === 'fortime', plan = planWod(e), sc = scoreDe(e), lance = !!plan && (w.running || w.before > 0);
+    var br = st.wodRes && st.wodRes.id === e.id ? st.wodRes : {};
     var shown = countUp ? el : Math.max(0, total - el);
     if (!total && !countUp) shown = el;
     var done = total && el >= total;
@@ -955,14 +1025,16 @@
       return '<div class="between" style="font-size:15px;font-weight:600;' + (i ? 'border-top:1px solid var(--line);padding-top:10px' : '') + '"><span>' + E(l[0]) + '</span><span class="soft">' + E(l.slice(1).join(' · ')) + '</span></div>';
     }).join('');
     var res = f === 'amrap'
-      ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Tours<input class="field" id="r1" inputmode="numeric" placeholder="0" style="height:48px;background:var(--card);font-size:18px"></label><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Reps en plus<input class="field" id="r2" inputmode="numeric" placeholder="0" style="height:48px;background:var(--card);font-size:18px"></label></div>'
-      : f === 'fortime' ? '<label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px">Ton temps<input class="field" id="r1" placeholder="mm:ss" value="' + (el ? (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss : '') + '" style="height:48px;background:var(--card);font-size:18px"></label>' : '';
+      ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Tours<input class="field" id="r1" inputmode="numeric" placeholder="0" value="' + E(br.r1 || '') + '" style="height:48px;background:var(--card);font-size:18px"></label><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Reps en plus<input class="field" id="r2" inputmode="numeric" placeholder="0" value="' + E(br.r2 || '') + '" style="height:48px;background:var(--card);font-size:18px"></label></div>'
+      : f === 'fortime' ? '<label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px">Ton temps<input class="field" id="r1" placeholder="mm:ss" value="' + (br.r1 !== undefined ? E(br.r1) : el ? (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss : '') + '" style="height:48px;background:var(--card);font-size:18px"></label>'
+      : sc ? '<label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px">' + E(sc.lab) + '<input class="field" id="r1" ' + (sc.unite ? 'inputmode="numeric" placeholder="0"' : 'placeholder="Ton score"') + ' value="' + E(br.r1 !== undefined ? br.r1 : String(r.resultat || '').replace(/ cal$/, '')) + '" style="height:48px;background:var(--card);font-size:18px"></label>' : '';
     if (st.wodRpe === undefined || st.wodRpeId !== e.id) { st.wodRpe = r.rpe || ''; st.wodRpeId = e.id; }
     return '<main class="screen" style="padding-bottom:30px">' + backLink('Retour à la séance', 'seance', e.seance_id) +
       '<div class="col"><span class="over">' + E(e.bloc || 'Cardio') + '</span><span class="h1" style="font-size:34px">' + E(e.nom) + '</span>' + (e.cible ? '<span class="muted" style="font-size:12px">' + E(e.cible) + '</span>' : '') + '</div>' +
-      (lignes ? '<div class="card">' + lignes + '</div>' : '') +
-      (e.consigne && !(st.stratFermee || {})[e.id] ? bulle('<span class="oswald" style="font-size:13px;color:var(--red);letter-spacing:1px">LA STRATÉGIE</span><span>' + E(e.consigne) + '</span>', 'closestrat') : '') +
-      '<div class="col" style="align-items:center;gap:12px;padding:6px 0"><span class="oswald" id="clock" style="font-size:76px;line-height:1;font-weight:700;letter-spacing:2px;color:' + (done ? 'var(--red)' : '#fff') + '">' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss + '</span>' + minute +
+      /* Minuteur par intervalles lancé : contenu et stratégie masqués, le chrono reste en haut de l'écran. */
+      (lignes && !lance ? '<div class="card">' + lignes + '</div>' : '') +
+      (e.consigne && !lance && !(st.stratFermee || {})[e.id] ? bulle('<span class="oswald" style="font-size:13px;color:var(--red);letter-spacing:1px">LA STRATÉGIE</span><span>' + E(e.consigne) + '</span>', 'closestrat') : '') +
+      '<div class="col" style="align-items:center;gap:12px;padding:6px 0">' + (plan ? htmlPlan(plan, el) : '<span class="oswald" id="clock" style="font-size:76px;line-height:1;font-weight:700;letter-spacing:2px;color:' + (done ? 'var(--red)' : '#fff') + '">' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss + '</span>' + minute) +
       (total ? '<div class="bar" style="width:100%"><i id="tbar" style="animation:none;width:' + Math.min(100, el / total * 100).toFixed(1) + '%"></i></div>' : '') +
       '<div class="row" style="gap:12px"><button class="btn" data-act="tgo" style="width:150px;border-radius:26px">' + (done ? 'TERMINÉ' : w.running ? 'PAUSE' : w.before ? 'REPRENDRE' : 'GO') + '</button><button class="x" data-act="treset" style="width:52px;height:52px;border:2px solid var(--edge);background:transparent" aria-label="Remettre à zéro">' + ic('reset', 20, '#fff') + '</button></div></div>' +
       '<div class="col" style="gap:10px;margin-top:auto"><span class="over">Ton résultat</span>' + res +
@@ -975,6 +1047,18 @@
     var e = findEx(st.run.id), f = String(e.format).toLowerCase(), total = dureeMin(e) * 60;
     var el = st.run.before + (Date.now() - st.run.startAt) / 1000;
     if (total && el >= total && f !== 'fortime') { st.run.before = total; st.run.running = false; stopTimer(); beep(3); render(); return; }
+    var plan = planWod(e);
+    if (plan) {
+      var t2 = etatPlan(plan, el);
+      if (st.run.phase !== undefined && t2.i !== st.run.phase) beep(t2.p.repos ? 1 : 2, t2.p.repos ? 560 : 1040);
+      else if (t2.reste <= 3 && t2.reste !== st.run.decompte && t2.p.dur >= 10) beep(1, 740, 0.08);
+      st.run.phase = t2.i; st.run.decompte = t2.reste;
+      var boite = document.getElementById('ivl'); if (!boite) return;
+      boite.className = t2.cls;
+      [['ivpos', t2.p.pos], ['ivnom', t2.nom], ['ivdet', t2.det], ['clock', horloge(t2.reste)], ['ivsuite', t2.suite], ['ivtemps', t2.temps]].forEach(function (z) { var o = document.getElementById(z[0]); if (o && o.textContent !== z[1]) o.textContent = z[1]; });
+      var bp = document.getElementById('tbar'); if (bp) bp.style.width = t2.pct + '%';
+      return;
+    }
     var curMin = Math.floor(el / 60);
     if (f === 'emom' && st.run.lastMin !== undefined && curMin !== st.run.lastMin) beep(1);
     st.run.lastMin = curMin;
@@ -983,19 +1067,19 @@
     var c = document.getElementById('clock'); if (c) c.textContent = (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
     var b = document.getElementById('tbar'); if (b && total) b.style.width = Math.min(100, el / total * 100).toFixed(1) + '%';
     var t = document.getElementById('tmin'); if (t && total) t.textContent = 'Minute ' + Math.min(curMin + 1, total / 60) + ' / ' + (total / 60);
-    var r1 = document.getElementById('r1'); if (r1 && f === 'fortime' && document.activeElement !== r1) r1.value = c ? c.textContent : '';
+    var r1 = document.getElementById('r1'); if (r1 && f === 'fortime' && document.activeElement !== r1 && !(st.wodRes && st.wodRes.id === e.id)) r1.value = c ? c.textContent : '';
   }
   var audio;
-  function beep(n) {
+  function beep(n, freq, dur) {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       for (var i = 0; i < n; i++) {
         var o = audio.createOscillator(), g = audio.createGain();
-        o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+        o.frequency.value = freq || 880; o.connect(g); g.connect(audio.destination);
         g.gain.setValueAtTime(0.25, audio.currentTime + i * 0.35);
-        o.start(audio.currentTime + i * 0.35); o.stop(audio.currentTime + i * 0.35 + 0.2);
+        o.start(audio.currentTime + i * 0.35); o.stop(audio.currentTime + i * 0.35 + (dur || 0.2));
       }
-      if (navigator.vibrate) navigator.vibrate(200);
+      if (navigator.vibrate) navigator.vibrate(dur ? 60 : 200);
     } catch (e) {}
   }
   var wakeLock = null;
@@ -1126,14 +1210,14 @@
         save('client.setHabitudesConfig', { habitudes: list }); break;
       case 'week': st.histWeek = +v; st.view = 'passee'; window.scrollTo(0, 0); render(); break;
       case 'workout':
-        st.run = { id: id, running: false, before: 0, startAt: 0 }; st.view = 'workout'; window.scrollTo(0, 0); render(); break;
+        st.run = { id: id, running: false, before: 0, startAt: 0 }; st.wodRes = null; st.view = 'workout'; window.scrollTo(0, 0); render(); break;
       case 'emgo': emBouton(id); break;
       case 'emreset': emStop(); st.emom = null; render(); break;
       case 'tgo':
         var w = st.run, e = findEx(w.id), tot = dureeMin(e) * 60;
         if (tot && w.before >= tot && String(e.format).toLowerCase() !== 'fortime') return;
         if (w.running) { w.before += (Date.now() - w.startAt) / 1000; w.running = false; keepAwake(false); }
-        else { w.running = true; w.startAt = Date.now(); beep(1); keepAwake(true); startTimer(); }
+        else { w.running = true; w.startAt = Date.now(); beep(1); keepAwake(true); startTimer(); if (!w.before && planWod(e)) window.scrollTo(0, 0); }
         render(); break;
       case 'treset': stopTimer(); st.run = { id: st.run.id, running: false, before: 0, startAt: 0 }; render(); break;
       case 'wsave':
@@ -1141,10 +1225,11 @@
         var r1 = (document.getElementById('r1') || {}).value || '', r2 = (document.getElementById('r2') || {}).value || '';
         if (f === 'amrap') resultat = (r1 || '0') + ' tours' + (r2 ? ' + ' + r2 + ' reps' : '');
         else if (f === 'fortime') resultat = r1;
+        else if (scoreDe(ex)) resultat = r1.trim() + (r1.trim() && scoreDe(ex).unite && /^\d+$/.test(r1.trim()) ? ' ' + scoreDe(ex).unite : '');
         var prev = m.retEx[ex.id] || {};
         var wr = st.wodRpe || prev.rpe || '';
         m.retEx[ex.id] = Object.assign({}, prev, { exercice_id: ex.id, fait: 'oui', resultat: resultat, rpe: wr });
-        stopTimer(); st.view = 'seance'; st.seanceId = ex.seance_id; render(); toast('WOD validé');
+        stopTimer(); st.wodRes = null; st.view = 'seance'; st.seanceId = ex.seance_id; render(); toast('WOD validé');
         save('client.saveExo', { exercice_id: ex.id, kg: prev.kg || '', rpe: wr, fait: 'oui', resultat: resultat }); break;
       case 'plan': openPlanning(+v); window.scrollTo(0, 0); render(); break;
       case 'pick':
@@ -1169,6 +1254,7 @@
   });
   root.addEventListener('input', function (ev) {
     var el = ev.target;
+    if ((el.id === 'r1' || el.id === 'r2') && st.view === 'workout') { if (!st.wodRes || st.wodRes.id !== st.run.id) st.wodRes = { id: st.run.id }; st.wodRes[el.id] = el.value; }
     if (el.getAttribute('data-act') === 'habedit') st.editHab[+el.getAttribute('data-i')][el.getAttribute('data-k')] = el.value;
     if (el.getAttribute('data-act') === 'sval') {
       var key = el.getAttribute('data-key'), d = st.ser[key] = st.ser[key] || {};

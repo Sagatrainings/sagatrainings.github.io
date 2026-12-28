@@ -287,3 +287,12 @@ img.avatar{object-fit:cover;display:block;padding:0}
 
 .emom{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:2px solid var(--red);border-radius:14px}
 .emclock{font-size:40px;line-height:1;font-weight:700;letter-spacing:1px}
+/* Minuteur par intervalles (HIIT, EMOM) */
+.ivl{width:100%;box-sizing:border-box;border-radius:18px;padding:16px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;background:var(--red-dark);transition:background .2s}
+.ivl.repos{background:var(--card);box-shadow:inset 0 0 0 2px var(--blue)}
+.ivl.fini{background:var(--card)}
+.ivpos{font-size:12px;font-weight:600;opacity:.9}
+.ivnom{font-size:28px;line-height:1.15;font-weight:700}
+.ivdet{font-size:16px;font-weight:700;min-height:20px}
+.ivclock{font-size:84px;line-height:1.05;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums}
+.ivsuite{font-size:13px;font-weight:600;opacity:.9;min-height:17px}
