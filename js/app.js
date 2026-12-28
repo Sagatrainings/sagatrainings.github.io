@@ -261,7 +261,7 @@
   /* Semaine : bande des 7 jours, puis les séances du jour touché */
   function seanceTexte(s) {
     var ex = st.m.exos[s.id] || [], f = ex.length === 1 ? String(ex[0].format || '').toLowerCase() : '';
-    if (f === 'course') return 'Course';
+    if (f === 'course') return /rameur|v[ée]lo|bike|ski|assault|elliptique|escalier|ergo|natation/i.test(e.nom) ? 'Cardio' : 'Course';
     if (['amrap', 'emom', 'fortime', 'hiit'].indexOf(f) >= 0) return 'Cardio';
     var n = groupes(ex).length;
     return (s.avec_coach === 'oui' ? 'Avec le coach' : 'En autonomie') + (n ? ' · ' + n + ' exercice' + (n > 1 ? 's' : '') : '');
@@ -623,7 +623,7 @@
       }).join('');
       detail = '<div class="col" style="gap:12px;padding:4px 0 14px;animation:fadein .25s ease">' +
         (suite.length ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton objectif</span>' + suite.map(function (o) { return '<span style="font-size:14px;line-height:1.45">' + E(o.replace(/^Ton objectif : /, '')) + '</span>'; }).join('') + '</div>' : '') +
-        (ress ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton ressenti</span><span class="muted" style="font-size:11px">Sur 5 · 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' + ress + '</div>' : '') +
+        (ress ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Ton ressenti</span><span class="muted" style="font-size:11px">' + S.AIDE_NOTE + '</span>' + ress + '</div>' : '') +
         (tests ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes tests</span>' + tests + '</div>' : '') +
         (ph ? '<a href="' + E(ph) + '" target="_blank" rel="noopener" class="btn ghost" style="height:44px;font-size:13px">' + ic('video', 18) + 'Voir tes photos</a>' : '') +
         (mes ? '<div class="col" style="gap:6px"><span class="over" style="font-size:10px">Tes mesures</span>' + mes + (b.iso === S.iso(st.m.debut) && S.daysBetween(st.m.debut, S.today()) <= 6 ? '<button data-act="mesedit" class="chip" style="align-self:flex-start;margin-top:4px">Modifier mes mesures</button>' : '') + '</div>' : '') + '</div>';

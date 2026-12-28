@@ -115,12 +115,12 @@
       '<span style="position:absolute;top:13px;height:24px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;left:' + pos(mid) + '%"></span>';
     var reste = g.avant ? 16 : 16 - g.sem;
     var rows = g.bilans.map(function (b, i) {
-      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec0 = m.bilans[S.iso(b.when)], rec = rec0 && (rec0.tests || rec0.reponses) ? rec0 : null, afaire = !rec && n <= 2;
+      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec0 = m.bilans[S.iso(b.when)], rec = rec0 && (rec0.tests || rec0.reponses) ? rec0 : null, bsf = !rec && i === 0 && g.n === 1 && santeDe(m), nomB = i === 0 && g.n === 1 ? 'Bilan santé (départ)' : b.k, afaire = !rec && n <= 2;
       return '<div class="col" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:10px;border:2px solid ' + (afaire || (prochain && !rec) ? 'var(--red)' : 'transparent') + '"><div class="row" style="gap:12px">' +
         '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
-        '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + b.k + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
-        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (rec ? 'background:var(--line);color:var(--soft)' : passe ? 'background:var(--red);color:#fff' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : passe ? 'À faire' : dans(n)) + '</span></div>' +
-        (rec || n <= 2 ? '<a href="#" data-act="' + (rec ? 'bilans' : 'bilan') + '" data-v="' + (rec ? g.n : S.iso(b.when)) + '" data-s="' + g.n + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir les bilans' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
+        '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + nomB + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
+        '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (rec ? 'background:var(--line);color:var(--soft)' : passe ? 'background:var(--red);color:#fff' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : bsf ? 'Max à ajouter' : passe ? 'À faire' : dans(n)) + '</span></div>' +
+        (rec || n <= 2 ? '<a href="#" data-act="' + (rec ? 'bilans' : 'bilan') + '" data-v="' + (rec ? g.n : S.iso(b.when)) + '" data-s="' + g.n + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir les bilans' : bsf ? 'Ajouter ses max' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
     }).join('');
     return '<div class="card" style="gap:14px">' +
       '<div class="between" style="align-items:flex-start;gap:10px"><div class="col" style="gap:3px"><span class="over">Saga ' + g.n + '</span><span style="font-size:14px;font-weight:600">Du ' + S.jourCourt(g.start).toLowerCase() + '. ' + S.dateCourte(g.start) + ' au ' + S.jourCourt(g.end).toLowerCase() + '. ' + S.dateCourte(g.end) + '</span></div>' +
@@ -180,10 +180,13 @@
     else if (st.view === 'contact') html = vContact();
     else if (st.view === 'cform') html = vContactForm();
     else if (st.view === 'bsante') html = vBilanSante();
+    else if (st.view === 'inscription') { if (st.ins) lireIns(); html = vInscription(); }
+    else if (st.view === 'inscrit') html = vInscrit();
+    else if (st.view === 'edit') { if (st.se && !st.seFrais) lireSE(); st.seFrais = false; html = vEdit(); }
     else if (st.view === 'bilans') html = vBilans();
     else if (st.view === 'fiche') html = vFiche() + (st.adj ? vAdj() : '');
     else html = vListe();
-    var prof = { fiche: 1, contact: 1, bilan: 2, bilans: 2, bsante: 2, cform: 2 };
+    var prof = { fiche: 1, contact: 1, bilan: 2, bilans: 2, bsante: 2, cform: 2, inscription: 2, inscrit: 1, edit: 2 };
     var pos = { key: key, lvl: prof[st.view] || 0, idx: ['prospects', 'leads', 'clients', 'calendrier'].indexOf(st.tab) };
     var avant = st.lastPos; st.lastPos = pos;
     var vue = st.view;
@@ -196,7 +199,7 @@
 
   S.swipeRetour(root, function () { return st.lastPos && st.lastPos.lvl > 0 && !st.adj; }, function () {
     if (histo.profondeur() > 0) { history.back(); return; }
-    st.view = { bilan: st.bdRetour || 'fiche', bilans: 'fiche', bsante: 'contact', cform: st.cf && st.cf.id ? 'contact' : 'liste' }[st.view] || 'liste';
+    st.view = { bilan: st.bdRetour || 'fiche', bilans: 'fiche', bsante: 'contact', inscription: 'contact', edit: 'fiche', cform: st.cf && st.cf.id ? 'contact' : 'liste' }[st.view] || 'liste';
     window.scrollTo(0, 0); render();
   });
   var histo = S.historique({
@@ -241,18 +244,18 @@
       var v = bd.m[x[0]];
       return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:14px"><span style="font-weight:600">' + x[1] + '</span>' + (v ? '<span><b>' + E(v) + '</b> ' + x[2] + '</span>' : '<span class="muted" style="font-size:12px">Pas encore rempli</span>') + '</div>';
     }).join('');
-    var rep = BS_Q.filter(function (q) { var r = sante.r[q.k]; return r && (r.t || r.n); }).map(function (q) {
+    var rep = questionsDe(sante.r).filter(function (q) { var r = sante.r[q.k]; return r && (r.t || r.n); }).map(function (q) {
       var r = sante.r[q.k];
       return '<div class="row" style="gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding-top:12px"><span class="col" style="gap:4px;flex:1;min-width:0"><span class="soft" style="font-size:12px;font-weight:600">' + E(q.q) + '</span>' + (r.t ? '<span style="font-size:14px;line-height:1.5">' + E(r.t) + '</span>' : '') + '</span>' +
         (r.n ? '<span class="oswald" style="font-size:18px;font-weight:600;white-space:nowrap">' + E(r.n) + '<span class="muted" style="font-size:12px"> / 5</span></span>' : '') + '</div>';
     }).join('');
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
-      '<div class="col"><span class="over">Saga 1 · ' + S.dateLongue(S.parse(bd.date)) + '</span><span class="h1">Bilan de départ</span></div>' +
+      '<div class="col"><span class="over">Saga 1 · ' + S.dateLongue(S.parse(bd.date)) + '</span><span class="h1">Bilan santé</span><span class="muted" style="font-size:12px">C’est aussi son bilan de départ</span></div>' +
       '<div class="card" style="gap:10px"><span class="h3">Ses max</span>' + tests + '<button data-act="btestadd" class="chip" style="align-self:flex-start;margin-top:4px">+ Ajouter un test</button></div>' +
       '<button class="btn" data-act="bsave">ENREGISTRER</button>' +
       '<div class="card" style="gap:10px"><div class="col" style="gap:3px"><span class="h3">Ses mesures</span><span class="muted" style="font-size:11px">' + E(m.c.prenom) + ' les remplit dans son appli</span></div>' + mes +
         '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;gap:12px"><span style="font-size:14px;font-weight:600">Photos</span><input class="field" data-mz="photos" value="' + E(bd.m.photos || '') + '" placeholder="Coller le lien du dossier privé" style="height:44px;font-size:12px;text-align:left;padding:0 10px;flex:1;min-width:0"></div></div>' +
-      '<div class="card" style="gap:12px"><div class="col" style="gap:3px"><span class="h3">Ses réponses</span><span class="muted" style="font-size:11px">Bilan santé' + (sante.c.bilan_date ? ' du ' + S.dateCourte(S.parse(sante.c.bilan_date)) : '') + ' · 5 = au mieux</span></div>' + rep + '</div></main>';
+      '<div class="card" style="gap:12px"><div class="col" style="gap:3px"><span class="h3">Ses réponses</span><span class="muted" style="font-size:11px">Bilan santé' + (sante.c.bilan_date ? ' du ' + S.dateCourte(S.parse(sante.c.bilan_date)) : '') + ' · ' + S.AIDE_NOTE + '</span></div>' + rep + '</div></main>';
   }
   function noteBtn(k, v, on) {
     return '<button data-act="bnote" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + on + '" aria-label="Note ' + v + ' sur 5" style="width:44px;height:44px;border-radius:12px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + ';font-family:Oswald,sans-serif;font-size:18px;font-weight:600;padding:0">' + v + '</button>';
@@ -273,7 +276,7 @@
       var cur = bd.r[q.k] || {}, av = '';
       if (q.n && q.c) av = prec.map(function (x) { var n = x.b.r[q.k] && x.b.r[q.k].n; return n ? (prec.length > 1 ? x.t.slice(0, 3).replace('Mi-', 'Mi') + ' ' : 'Départ : ') + n : ''; }).filter(Boolean).join(' · ');
       return '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px">' +
-        '<span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + '</span>' +
+        '<span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + '</span>' + (q.n ? aideNote() : '') +
         (q.n ? '<div class="between" style="gap:8px"><div class="row" style="gap:6px">' + [1, 2, 3, 4, 5].map(function (v) { return noteBtn(q.k, v, +cur.n === v); }).join('') + '</div><span class="muted" style="font-size:11px;text-align:right">' + E(av) + '</span></div>' : '') +
         '<textarea class="field" data-rt="' + q.k + '" rows="5" style="min-height:120px;font-size:15px;line-height:1.5">' + E(cur.t || '') + '</textarea></div>';
     }).join('');
@@ -306,7 +309,7 @@
     mrows += '<span class="over" style="font-size:10px;margin-top:6px">Tests</span>' + trows + '<button data-act="btestadd" class="chip" style="align-self:flex-start;margin-top:4px">+ Ajouter un test</button>';
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
       '<div class="col"><span class="over">Saga ' + saga + ' · ' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
-      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' +
+      '<div class="card" style="gap:4px"><span class="h3">Échange</span>' +
         qs + '</div>' + reg +
       '<div class="card" style="gap:10px"><span class="h3">Mesures</span><div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px"><span></span>' + cols.map(function (c) { return '<span class="muted" style="text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700">' + c + '</span>'; }).join('') + '</div>' + mrows +
       '<span class="muted" style="font-size:11px;line-height:1.4">Photos : lien vers un dossier privé de ton Drive (jamais « toute personne ayant le lien »).</span></div>' +
@@ -370,7 +373,7 @@
     if (totU) resume.push(totU + ' message' + (totU > 1 ? 's' : ''));
     var cards = rows.map(function (r) {
       var m = r.m, cur = S.semaineCourante(m, t), avant = S.daysBetween(m.debut, t) < 0, flag = r.s.retard || r.u, a = r.s.adh;
-      var etat = avant ? '' : r.s.retard
+      var etat = avant || !m.seances.length ? '' : r.s.retard
         ? '<div class="row" style="font-size:13px;font-weight:700;color:#FF6B6B;background:rgba(217,37,37,.14);border-radius:10px;padding:8px 10px"><span class="dot" style="width:8px;height:8px"></span>' + r.s.retard + ' séance' + (r.s.retard > 1 ? 's' : '') + ' en retard</div>'
         : '<span style="font-size:12px;color:#3DBE7A;font-weight:600">✓ Séances à jour</span>';
       var barre = avant || a === null ? '' :
@@ -388,8 +391,8 @@
       '<button class="x" data-act="refresh" aria-label="Actualiser">' + ic('reload', 18, '#fff') + '</button></div>' +
       ongletsCoach() + '<div class="col glisse' + (st.tabAnim ? ' g' + st.tabAnim : '') + '" style="gap:14px">' +
       (st.tab === 'calendrier' ? vCalendrier() : st.tab === 'prospects' || st.tab === 'leads' ? vContacts(st.tab) :
-        (rows.length ? blocContacter(clientsAContacter(t), 'clients') + '<span class="muted" style="font-size:12px">' + (resume.length ? resume.join(' · ') : 'Tout le monde est dans les clous') + '</span>' + cards
-          : '<div class="empty">Aucun client pour l\'instant. Dis à Claude d\'ajouter ton premier client.</div>')) + '</div></main>';
+        (rows.length ? blocContacter(clientsAContacter(t), 'clients') + blocProgrammes(t) + '<span class="muted" style="font-size:12px">' + (resume.length ? resume.join(' · ') : 'Aucune séance en retard, aucun message') + '</span>' + cards
+          : '<div class="empty">Aucun client pour l\'instant. Inscris un lead pour créer son espace.</div>')) + '</div></main>';
   }
 
   function vFiche() {
@@ -399,11 +402,12 @@
     if (st.wk === null) st.wk = weeksAll[cur] ? cur : (wks[wks.length - 1] || cur);
     var unread = nonLus(m), unreadWeeks = {};
     unread.forEach(function (x) { var w = msgSemaine(m, x); if (w) unreadWeeks[w] = true; });
+    if (wks.indexOf(st.wk) < 0) wks = wks.concat([st.wk]).sort(function (a, b) { return a - b; });
     var chips = wks.map(function (w) {
       var sel = w === st.wk, u = unreadWeeks[w];
       return '<button data-act="wk" data-v="' + w + '" style="flex:0 0 auto;height:46px;min-width:74px;padding:0 10px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px;border:2px solid ' +
         (sel ? 'var(--red);background:var(--red);color:#fff' : u ? 'var(--red);background:#3A1620;color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + '">Sem ' + (((w - 1) % 16) + 1) + (u ? '<span class="dot" style="background:#fff"></span>' : '') + '</button>';
-    }).join('');
+    }).join('') + '<button data-act="wk" data-v="' + (wks[wks.length - 1] + 1) + '" aria-label="Ajouter une semaine" style="flex:0 0 auto;height:46px;min-width:46px;border-radius:12px;font-size:20px;font-weight:700;border:2px dashed var(--edge);background:transparent;color:var(--soft)">+</button>';
     var sc = S.scoreSemaine(m, st.wk, t);
     var sum = '<div class="card" style="flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;font-size:12px;color:var(--soft)">' +
       '<span>Entraînement <b style="color:#fff">' + sc.faites + '/' + sc.seances + '</b></span>' + (m.sansRepas ? '' : '<span>Alimentation <b style="color:#fff">' + (sc.joursComptes ? sc.ecarts + ' écarts sur ' + sc.autorises : '–') + '</b></span>') + '<span>Habitudes <b style="color:#fff">' + (sc.possibles ? Math.round(sc.habitudes * 100) + ' %' : '–') + '</b></span></div>';
@@ -411,6 +415,8 @@
     if (bs) sum += '<div class="card" style="gap:6px;padding:12px 14px"><div class="between"><span class="over" style="font-size:10px">Son bilan de la semaine</span><span class="oswald" style="font-size:18px">' + E(bs.ressenti) + '/5</span></div>' +
       (bs.mot ? '<span style="font-size:13px;line-height:1.45">« ' + E(bs.mot) + ' »</span>' : '') + (bs.poids ? '<span class="soft" style="font-size:12px">Poids : ' + E(bs.poids) + ' kg</span>' : '') + '</div>';
     var days = S.seancesSemaine(m, st.wk).map(function (s) { return carte(m, s, unread); }).join('') || '<div class="empty">Pas de séance programmée cette semaine.</div>';
+    days += '<button class="btn ghost" data-act="senew">+ AJOUTER UNE SÉANCE</button>';
+    if (weeksAll[st.wk] && !weeksAll[st.wk + 1]) days += '<button class="chip" data-act="secopie" data-v="' + st.wk + '" style="align-self:center">Copier cette semaine en semaine ' + ((st.wk % 16) + 1) + '</button>';
     var repasMsgs = m.msgs.filter(function (x) { return x.type_cible === 'repas' && x.destinataire === 'coach' && msgSemaine(m, x) === st.wk; });
     var repasU = repasMsgs.some(function (x) { return x.lu !== 'oui'; });
     var repas = repasMsgs.length ? '<div class="card" style="border:2px solid ' + (repasU ? 'var(--red)' : 'transparent') + '"><span class="h3">Messages sur l\'alimentation</span>' + repasMsgs.map(function (x) {
@@ -422,6 +428,117 @@
       '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none">' + chips + '</div>' + '<div class="col glisse' + (st.wkAnim ? ' g' + st.wkAnim : '') + '" style="gap:14px">' + sum + repas + days + '</div></main>';
   }
 
+  /* ---------- Modifier le programme (28/12/2026) ---------- */
+  function typeExo(e) { return /superset/i.test(e.bloc || '') ? 'superset' : String(e.format).toLowerCase() === 'force' || /force|principal/i.test(e.bloc || '') ? 'force' : 'muscu'; }
+  function exoSimple(e) { return !e.format || /^(classique|force)$/i.test(e.format); }
+  function ouvrirSeance(m, s) {
+    var n = S.seancesSemaine(m, st.wk).length + 1;
+    st.se = s ? { id: s.id, semaine: +s.semaine, jour: s.jour, nom: s.nom, avec: s.avec_coach === 'oui', date: (m.plan[s.id] || {}).date || '', date0: (m.plan[s.id] || {}).date || '', ex: (m.exos[s.id] || []).map(function (e) { return Object.assign({}, e, { type: typeExo(e), nom0: e.nom }); }) }
+      : { id: '', semaine: st.wk, jour: 'Jour ' + n, nom: '', avec: m.c.formule !== 'Autonomie', date: '', date0: '', ex: [nouvelExo('')] };
+    st.se.ex.forEach(preparerLignes); st.se.copie = ''; st.se.jusqua = st.wk + 1; st.se.sup = false; st.view = 'edit'; window.scrollTo(0, 0); render();
+  }
+  var WODS = [['amrap', 'AMRAP'], ['emom', 'EMOM'], ['fortime', 'For time'], ['hiit', 'HIIT']];
+  function genre(e) { var f = String(e.format || '').toLowerCase(); return f === 'course' ? 'cardio' : WODS.some(function (x) { return x[0] === f; }) ? 'wod' : 'exo'; }
+  function dureeDe(e) { var x = String(e.nom + ' ' + e.cible).match(/(\d+)\s*(min|')/i); return x ? x[1] : ''; }
+  /* Lignes à 3 cases : WOD = mouvement, reps, charge ; cardio = étape, contenu, détail. */
+  function preparerLignes(e) { if (genre(e) !== 'exo') { e.lignes = S.lignes(e.contenu).map(function (l) { return [l[0] || '', l[1] || '', l.slice(2).join(' · ')]; }); e.duree = dureeDe(e); if (!e.lignes.length) e.lignes = [['', '', '']]; } return e; }
+  /* Le minuteur de l'appli client lit la durée dans le nom du WOD : « AMRAP 12 min », « For time · cap 18 min ». */
+  function nomWod(e) {
+    var lab = WODS.filter(function (x) { return x[0] === e.format; })[0][1], n = String(e.nom || '').trim(), d = String(e.duree || '').replace(/\D/g, ''), re = /(\d+)(\s*(?:min|'))/i;
+    n = n.replace(/amrap|emom|for time|hiit/i, lab);
+    if (n.toLowerCase().indexOf(lab.toLowerCase()) < 0) n = n ? n + ' · ' + lab : lab;
+    if (!d) return n.replace(/\s*(?:·\s*cap\s*)?\d+\s*(?:min|')/i, '').trim();
+    if (re.test(n)) return n.replace(re, d + '$2');
+    return n + (e.format === 'fortime' ? ' · cap ' : ' ') + d + ' min';
+  }
+  function nouvelExo(format) { return { id: '', nom: '', cible: '', repos: '', consigne: '', contenu: '', tempo: '', bloc: '', format: format || 'classique', type: 'muscu' }; }
+  function lireSE() {
+    var n = document.getElementById('se_nom'); if (n) st.se.nom = n.value.trim();
+    root.querySelectorAll('[data-se]').forEach(function (el) { var p = el.getAttribute('data-se').split('|'); var x = st.se.ex[+p[0]]; if (!x) return;
+      if (p[1] === 'l') { if (x.lignes[+p[2]]) x.lignes[+p[2]][+p[3]] = el.value.trim(); } else x[p[1]] = el.value.trim(); });
+  }
+  /* Champs déjà lus avant la modification : les relire ici décalerait les exercices. */
+  function redessinerSE() { var y = window.scrollY; st.seFrais = true; render(); window.scrollTo(0, y); }
+  function vEdit() {
+    var m = client(), z = st.se; if (!m || !z) { st.view = m ? 'fiche' : 'liste'; return m ? vFiche() : vListe(); }
+    function inp(i, k, ph, lab, x) { return '<input class="field" data-se="' + i + '|' + k + '" aria-label="' + lab + '" value="' + E(z.ex[i][k] || '') + '" placeholder="' + E(ph) + '" style="text-align:left;padding:0 12px;min-width:0;' + (x || '') + '">'; }
+    var pet = 'width:36px;height:36px;border-radius:10px;border:1px solid var(--edge);background:transparent;display:flex;align-items:center;justify-content:center;padding:0;color:var(--soft)';
+    var cartes = z.ex.map(function (e, i) {
+      var g = genre(e), corps;
+      function cel(li, c, ph, lab, x) { return '<input class="field" data-se="' + i + '|l|' + li + '|' + c + '" aria-label="' + lab + '" value="' + E(e.lignes[li][c]) + '" placeholder="' + E(ph) + '" style="text-align:left;padding:0 10px;min-width:0;font-size:14px;' + (x || '') + '">'; }
+      function ote(li) { return '<button data-act="selout" data-id="' + i + '" data-v="' + li + '" aria-label="Retirer la ligne" style="' + pet + ';border:none">' + ic('x', 13, 'var(--grey)', 2.4) + '</button>'; }
+      if (g === 'wod') corps =
+        '<div class="row" style="gap:6px;flex-wrap:wrap">' + WODS.map(function (x) { return '<button class="chip' + (e.format === x[0] ? ' on' : '') + '" data-act="sewod" data-id="' + i + '" data-v="' + x[0] + '" style="height:34px;font-size:12px;padding:0 12px">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + inp(i, 'duree', e.format === 'fortime' ? 'Cap (min)' : 'Durée (min)', 'Durée en minutes') + inp(i, 'cible', 'RPE : @7', 'RPE ou objectif') + '</div>' +
+        inp(i, 'nom', 'Nom (facultatif)', 'Nom du WOD', 'font-weight:700') +
+        e.lignes.map(function (l, li) { return '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 30px;gap:6px;align-items:center">' + cel(li, 0, 'Mouvement', 'Mouvement', 'font-weight:600') + cel(li, 1, 'Reps', 'Reps') + cel(li, 2, 'Charge', 'Charge') + ote(li) + '</div>'; }).join('') +
+        '<button class="chip" data-act="selin" data-id="' + i + '" style="align-self:flex-start;height:34px;font-size:12px">+ Mouvement</button>' + inp(i, 'consigne', 'Stratégie (facultatif)', 'Stratégie', 'font-size:14px');
+      else if (g === 'cardio') corps =
+        inp(i, 'nom', 'Seuil, footing, rameur, vélo…', 'Nom', 'font-weight:700') + inp(i, 'cible', 'Objectif : 45\' Z2, @6… (facultatif)', 'Objectif') +
+        e.lignes.map(function (l, li) { return '<div class="col" style="gap:6px;border-top:1px solid var(--line);padding-top:8px"><div style="display:grid;grid-template-columns:1fr 30px;gap:6px;align-items:center">' + cel(li, 0, 'Étape', 'Étape', 'font-weight:600;color:var(--soft)') + ote(li) + '</div>' + cel(li, 1, li === 1 ? '5 x 3 min au seuil' : 'Footing 10 min', 'Contenu') + cel(li, 2, 'Récup, allure (facultatif)', 'Détail') + '</div>'; }).join('') +
+        '<button class="chip" data-act="selin" data-id="' + i + '" style="align-self:flex-start;height:34px;font-size:12px">+ Étape</button>' + inp(i, 'consigne', 'Consigne (facultatif)', 'Consigne', 'font-size:14px');
+      else corps = inp(i, 'nom', 'Hack squat', 'Nom', 'font-weight:700') +
+        '<div style="display:grid;grid-template-columns:1.7fr 1fr;gap:8px">' + inp(i, 'cible', '3x8-12 @8', 'Séries, reps, RPE') + inp(i, 'repos', 'Repos 2\'', 'Repos') + '</div>' +
+        '<div class="row" style="gap:6px">' + [['muscu', 'Muscu'], ['force', 'Force'], ['superset', 'Superset']].map(function (x) { return '<button class="chip' + (e.type === x[0] ? ' on' : '') + '" data-act="setype" data-id="' + i + '" data-v="' + x[0] + '" style="height:34px;font-size:12px;padding:0 12px">' + x[1] + '</button>'; }).join('') + '</div>' +
+        inp(i, 'consigne', 'Consigne (facultatif)', 'Consigne', 'font-size:14px');
+      return '<div class="card" style="gap:8px;padding:12px"><div class="between"><span class="over">' + (i + 1) + ' · ' + { exo: 'Exercice', wod: 'WOD', cardio: 'Cardio' }[g] + '</span><span class="row" style="gap:6px">' +
+        '<button data-act="seup" data-v="' + i + '" aria-label="Monter" style="' + pet + (i ? '' : ';opacity:.3') + '"><span style="display:flex;transform:rotate(180deg)">' + ic('down', 16) + '</span></button>' +
+        '<button data-act="sedown" data-v="' + i + '" aria-label="Descendre" style="' + pet + (i < z.ex.length - 1 ? '' : ';opacity:.3') + '">' + ic('down', 16) + '</button>' +
+        '<button data-act="sedel" data-v="' + i + '" aria-label="Retirer" style="' + pet + '">' + ic('x', 14, 'currentColor', 2.4) + '</button></span></div>' + corps + '</div>';
+    }).join('');
+    var lun = S.lundi(m, z.semaine), jours = [0, 1, 2, 3, 4, 5, 6].map(function (n) { var d = S.addDays(lun, n), iso = S.iso(d), on = z.date === iso;
+      return '<button data-act="sejour" data-v="' + iso + '" aria-pressed="' + on + '" style="height:46px;border-radius:10px;font-size:11px;font-weight:700;padding:0;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + '">' + S.jourCourt(d) + '<br>' + d.getDate() + '</button>'; }).join('');
+    var apres = z.id && m.seances.some(function (s) { return +s.semaine > z.semaine && !S.faite(m, s); });
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="seclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Annuler</a>' +
+      '<div class="col"><span class="over">' + E(nomComplet(m.c)) + ' · semaine ' + (((z.semaine - 1) % 16) + 1) + '</span><span class="h1">' + (z.id ? 'Modifier la séance' : 'Nouvelle séance') + '</span></div>' +
+      '<div class="card" style="gap:12px"><input class="field" id="se_nom" aria-label="Nom de la séance" maxlength="60" value="' + E(z.nom) + '" placeholder="Nom de la séance : Jambes 1" style="text-align:left;padding:0 12px;font-weight:700">' +
+        '<div class="between"><span style="font-size:14px;font-weight:600">Avec toi</span><button class="switch' + (z.avec ? ' on' : '') + '" data-act="seavec" role="switch" aria-checked="' + z.avec + '" aria-label="Séance avec toi"><i></i></button></div>' +
+        '<div class="col" style="gap:6px"><span class="muted" style="font-size:12px">' + (z.date ? 'Jour prévu' : 'Jour : sans choix, le client la place lui-même') + '</span><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">' + jours + '</div></div></div>' +
+      cartes +
+      '<div class="row" style="gap:8px"><button class="btn ghost" data-act="seadd" data-v="classique" style="flex:1.3;font-size:14px;padding:0">+ EXERCICE</button><button class="btn ghost" data-act="seadd" data-v="amrap" style="flex:1;font-size:14px;padding:0">+ WOD</button><button class="btn ghost" data-act="seadd" data-v="course" style="flex:1;font-size:14px;padding:0">+ CARDIO</button></div>' +
+      '<div class="card" style="gap:10px"><span class="h3">Semaines suivantes</span><div class="row" style="gap:6px;flex-wrap:wrap">' + [['', 'Ne rien changer'], ['identique', 'Copier la séance']].concat(apres ? [['noms', 'Changer l’exercice seulement']] : []).map(function (x) { return '<button class="chip' + (z.copie === x[0] ? ' on' : '') + '" data-act="secop" data-v="' + x[0] + '" aria-pressed="' + (z.copie === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        (z.copie === 'identique' ? '<span class="soft" style="font-size:13px;font-weight:600">Jusqu’à la semaine</span><div class="row" style="gap:6px;flex-wrap:wrap">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { var w = z.semaine + n; return '<button class="chip' + (z.jusqua === w ? ' on' : '') + '" data-act="sejusq" data-v="' + w + '" style="min-width:42px;padding:0 10px">' + (((w - 1) % 16) + 1) + '</button>'; }).join('') + '</div>' : '') +
+        '<span class="muted" style="font-size:12px;line-height:1.45">' + (z.copie === 'identique' ? 'La séance du même nom est remplacée, ou créée si elle n’existe pas. Une séance faite ou commencée n’est pas touchée.' : z.copie === 'noms' ? 'Un exercice renommé ici change aussi de nom dans toutes les séances à venir. Séries et reps gardées.' : 'Seule la semaine ' + (((z.semaine - 1) % 16) + 1) + ' est modifiée.') + '</span></div>' +
+      '<button class="btn" data-act="sesave">ENREGISTRER</button>' +
+      (z.id ? '<button class="chip" data-act="sesup" style="align-self:center;' + (z.sup ? 'background:var(--red);border-color:var(--red);color:#fff' : '') + '">' + (z.sup ? 'Toucher encore pour supprimer' : 'Supprimer la séance') + '</button>' : '') + '</main>';
+  }
+  /* « 3x8-12@8 » → « 3 × 8-12 @8 », lu par l'appli client. */
+  function cibleNette(t) { return String(t || '').replace(/(\d)\s*[x×*]\s*(?=\d)/gi, '$1 × ').replace(/\s*@\s*/g, ' @').trim(); }
+  function preparerExos(ex) {
+    var lettre = 64, prec = null;
+    ex.forEach(function (e) { var k = String(e.bloc || '').match(/superset\s+([A-Z])/i); if (k) lettre = Math.max(lettre, k[1].toUpperCase().charCodeAt(0)); });
+    return ex.map(function (e) {
+      if (genre(e) === 'exo') return e;
+      var w = genre(e) === 'wod', ls = e.lignes.filter(function (l) { return w ? l[0] : l[1] || l[2]; }).map(function (l) { var t = l.map(function (x) { return String(x).replace(/\|/g, '/'); }); while (t.length > 1 && !t[t.length - 1]) t.pop(); return t.join(' | '); });
+      return Object.assign({}, e, { contenu: ls.join('\n'), nom: w ? (ls.length || e.nom ? nomWod(e) : '') : e.nom });
+    }).filter(function (e) { return e.nom; }).map(function (e) {
+      var o = { id: e.id || '', nom: e.nom, cible: exoSimple(e) ? cibleNette(e.cible) : e.cible, repos: String(e.repos || '').replace(/^(r|repos)\s*(?=\d)/i, ''), consigne: e.consigne || '', contenu: e.contenu || '', tempo: e.tempo || '', format: e.format || 'classique', bloc: e.bloc || '' };
+      if (exoSimple(e) && typeExo(e) !== e.type) {
+        o.format = 'classique';
+        if (e.type === 'superset') { if (prec && /superset/i.test(prec.bloc)) o.bloc = prec.bloc; else o.bloc = 'Superset ' + String.fromCharCode(++lettre); }
+        else o.bloc = e.type === 'force' ? 'A · Force' : 'Muscu';
+      }
+      prec = o; return o;
+    });
+  }
+  /* Remplace dans la copie locale ce que le script vient d'écrire, sans attendre le rechargement. */
+  function integrer(m, r, retire) {
+    var ids = {}; r.seances.forEach(function (s) { ids[s.id] = 1; }); if (retire) ids[retire] = 1;
+    var raw = m.raw;
+    raw.seances = raw.seances.filter(function (s) { return !ids[s.id]; }).concat(r.seances);
+    raw.exercices = raw.exercices.filter(function (e) { return !ids[e.seance_id]; }).concat(r.exercices);
+    raw.planning = raw.planning.filter(function (p) { return !(retire && p.seance_id === retire) && !(r.planning && p.seance_id === r.planning.seance_id); }).concat(r.planning ? [r.planning] : []);
+    st.clients = st.clients.map(function (x) { if (x.c.id !== m.c.id) return x; var y = S.model(raw); y.p = S.progression(y); return y; });
+  }
+  function envoyerProg(el, action, payload, ok) {
+    var lib = el.textContent; el.disabled = true; el.textContent = 'ENREGISTREMENT…';
+    st.pending = (st.pending || 0) + 1; st.wseq = (st.wseq || 0) + 1;
+    S.api(action, Object.assign({ token: st.token, client_id: st.cid }, payload)).then(function (r) { st.pending--; ok(r); load(true); }).catch(function (e) {
+      st.pending--; el.disabled = false; el.textContent = lib; var x = String(e.message);
+      toast(/action_inconnue/.test(x) ? 'Le script doit être mis à jour (version 6)' : /deja_faite/.test(x) ? 'Séance déjà faite : elle ne se modifie plus' : /deja_commence/.test(x) ? 'Un exercice retiré a déjà des séries notées' : /semaine_occupee/.test(x) ? 'La semaine suivante a déjà des séances' : 'Pas enregistré, vérifie ta connexion');
+    });
+  }
+
   function carte(m, s, unread) {
     var exos = m.exos[s.id] || [], done = S.faite(m, s), d = S.datePrevue(m, s), t = S.today();
     var u = unread.some(function (x) { return x.type_cible === 'exercice' && exos.some(function (e) { return e.id === x.cible_id; }); });
@@ -430,7 +547,7 @@
     var body = '';
     if (open) {
       body = '<div class="col" style="gap:6px;' + (st.anim === s.id ? 'animation:fadein .28s ease' : '') + '"><div style="display:grid;grid-template-columns:minmax(0,1fr) 54px 40px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px;padding:0 8px"><span>Prescrit</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' +
-        exos.map(function (e) { return ligne(m, e, unread); }).join('') + '</div>';
+        exos.map(function (e) { return ligne(m, e, unread); }).join('') + (done ? '<span class="muted" style="font-size:11px;padding:0 8px">Séance faite : elle ne se modifie plus.</span>' : '<button class="chip" data-act="seopen" data-id="' + E(s.id) + '" style="margin:4px 8px 0;border-color:var(--red);color:#fff">Modifier la séance</button>') + '</div>';
     }
     return '<section class="card" style="gap:8px;border:2px solid ' + (u ? 'var(--red)' : 'transparent') + '"><button data-act="day" data-id="' + E(s.id) + '" style="background:none;border:none;padding:0;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;text-align:left">' +
       '<span class="row"><span class="h3">' + E(s.jour) + ' · ' + E(s.nom) + '</span>' + (u ? '<span class="dot" style="width:8px;height:8px"></span>' : '') + '</span>' +
@@ -491,21 +608,10 @@
   var TAGS = { relance: ['Relance', 'rel'], rappel: ['Rappel', 'rap'], confirmer: ['Confirmer', 'conf'], relance_j2: ['Relance', 'rel'], relance_j7: ['Relance', 'rel'], anniversaire: ['Anniversaire', 'anniv'] };
   var SOURCES = ['Salle On-Air', 'Demande de coaching', 'Instagram', 'Bouche-à-oreille'];
   var OFFRES = ['Saga · 1 séance', 'Saga · 2 séances', 'Saga · 3 séances', 'Saga · 4 séances', 'Autonomie', 'À la séance', 'Duo'];
-  var BS_Q = [
-    { k: 'objectif', q: 'Ton objectif : qu’est-ce que tu veux atteindre, et pour quand ?' },
-    { k: 'pourquoi', q: 'Pourquoi maintenant ?' },
-    { k: 'sante', q: 'Santé : opérations, antécédents, contre-indications, traitement' },
-    { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1 },
-    { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1 },
-    { k: 'sommeil', q: 'Sommeil : coucher, lever, qualité', n: 1 },
-    { k: 'alim', q: 'Alimentation : repas, grignotage, ce qui coince', n: 1 },
-    { k: 'energie', q: 'Ton énergie au quotidien', n: 1 },
-    { k: 'stress', q: 'Ton stress', n: 1 },
-    { k: 'lacher', q: 'Ce qui pourrait te faire lâcher' },
-    { k: 'travail', q: 'Quel est ton travail ?' },
-    { k: 'dispos', q: 'Le rythme de ta semaine · tes disponibilités' },
-    { k: 'histo', q: 'Ton historique sportif' }
-  ];
+  var BS_Q = S.QBILAN.depart;
+  /* Questions du jour + anciennes questions déjà remplies. */
+  function questionsDe(r) { return BS_Q.concat(S.ANCIENNES.filter(function (q) { return r && r[q.k] && r[q.k].t; })); }
+  function aideNote() { return '<span class="muted" style="font-size:11px;margin-top:-4px">' + S.AIDE_NOTE + '</span>'; }
   function nomComplet(c) { return String(c.prenom || '') + (c.nom ? ' ' + c.nom : ''); }
   function contacts() { return (st.ct && st.ct.contacts) || []; }
   function contactById(id) { return contacts().filter(function (c) { return c.id === id; })[0]; }
@@ -645,7 +751,7 @@
       '<div class="between" style="align-items:flex-end"><div class="col" style="gap:3px;min-width:0"><span class="h1" style="font-size:26px">' + E(nomComplet(c)) + '</span><span class="row" style="gap:8px"><span class="soft" style="font-size:12px">' + E(telJoli(c.telephone) || 'Pas de numéro') + '</span>' + pastille(c, t) + '</span></div>' +
       '<button class="chip" data-act="cedit" style="height:36px">Modifier</button></div>' +
       '<div class="col" style="gap:8px"><span class="over">Étape</span><div class="row" style="gap:6px">' + etapes + '</div>' +
-      '<div class="row" style="gap:6px"><button class="chip" data-act="cstat" data-v="inscrit" style="flex:1;border-radius:12px;border-color:#3DBE7A;color:#3DBE7A">Inscrit → client</button><button class="chip" data-act="cstat" data-v="perdu" style="flex:1;border-radius:12px' + (c.statut === 'perdu' ? ';background:var(--slate);color:#fff' : '') + '">Perdu</button></div></div>' +
+      '<div class="row" style="gap:6px"><button class="chip" data-act="insopen" style="flex:1;border-radius:12px;border-color:#3DBE7A;color:#3DBE7A">Inscrit → client</button><button class="chip" data-act="cstat" data-v="perdu" style="flex:1;border-radius:12px' + (c.statut === 'perdu' ? ';background:var(--slate);color:#fff' : '') + '">Perdu</button></div></div>' +
       (c.bilan ? '<button class="btn ghost" data-act="bsopen">VOIR LE BILAN SANTÉ</button>' : '<button class="btn" data-act="bsopen">FAIRE LE BILAN SANTÉ</button>') +
       prochaine +
       '<div class="card" style="gap:8px"><span class="over">Infos</span>' + infos.map(function (x) { return '<div class="between" style="font-size:13px"><span class="muted">' + E(x[0]) + '</span><span style="font-weight:600;text-align:right">' + E(x[1]) + '</span></div>'; }).join('') + '</div>' +
@@ -675,23 +781,75 @@
   function annivSaisie(v) { var d = String(v || '').replace(/\D/g, '').slice(0, 4); return d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; }
   function vBilanSante() {
     var c = contactById(st.pid), bs = st.bs;
-    var qs = BS_Q.map(function (q) {
+    var qs = questionsDe(bs.r).map(function (q) {
       var cur = bs.r[q.k] || {};
-      return '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px"><span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + (q.n ? ' (1 à 5)' : '') + '</span>' +
+      return '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px"><span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + '</span>' + (q.n ? aideNote() : '') +
         (q.n ? '<div class="row" style="gap:6px">' + [1, 2, 3, 4, 5].map(function (v) { var on = +cur.n === v; return '<button data-act="bsnote" data-k="' + q.k + '" data-v="' + v + '" aria-pressed="' + on + '" style="width:44px;height:44px;border-radius:12px;border:2px solid ' + (on ? 'var(--red);background:var(--red);color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + ';font-family:Oswald,sans-serif;font-size:18px;font-weight:600;padding:0">' + v + '</button>'; }).join('') + '</div>' : '') +
         '<textarea class="field" data-bs="' + q.k + '" rows="4" style="min-height:100px;font-size:15px;line-height:1.5">' + E(cur.t || '') + '</textarea></div>';
     }).join('');
     var dejaLead = c.statut === 'lead' && !!c.bilan;
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bsclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(nomComplet(c)) + '</a>' +
       '<div class="col"><span class="over">' + (c.statut === 'lead' ? 'Lead' : 'Prospect') + ' · ' + S.dateLongue(S.parse(c.bilan_date || S.iso(S.today()))) + ' · en salle</span><span class="h1">Bilan santé gratuit</span></div>' +
-      '<div class="card" style="gap:4px"><span class="h3">Échange</span><span class="muted" style="font-size:11px">Notes : 5 = au mieux (bobos, stress : 5 = pas du tout gêné)</span>' +
-        '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px"><span style="font-size:16px;font-weight:600;line-height:1.4">Ta date d’anniversaire</span><input class="field" id="bs_anniv" data-fmt="anniv" inputmode="numeric" value="' + E(bs.anniv || '') + '" placeholder="JJ/MM" style="width:120px;height:48px;font-size:17px;font-weight:700"></div>' +
-        qs + '</div>' +
+      '<div class="card" style="gap:4px"><span class="h3">Échange</span>' +
+        qs +
+        '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px"><span style="font-size:16px;font-weight:600;line-height:1.4">Ta date d’anniversaire</span><input class="field" id="bs_anniv" data-fmt="anniv" inputmode="numeric" value="' + E(bs.anniv || '') + '" placeholder="JJ/MM" style="width:120px;height:48px;font-size:17px;font-weight:700"></div>' + '</div>' +
       '<div class="card" style="gap:12px"><span class="h3">Ce que je lui propose</span><div class="row" style="gap:6px;flex-wrap:wrap">' + OFFRES.map(function (x) { return '<button class="chip' + (bs.offre === x ? ' on' : '') + '" data-act="bsoffre" data-v="' + E(x) + '">' + E(x) + '</button>'; }).join('') + '</div>' +
       '<div class="between" style="border-top:1px solid var(--line);padding-top:10px"><span class="soft" style="font-size:13px">Abonné On-Air</span><div class="row" style="gap:6px">' + ['Oui', 'Non'].map(function (x) { return '<button class="chip' + (bs.onair === x ? ' on' : '') + '" data-act="bsonair" data-v="' + x + '" style="height:36px">' + x + '</button>'; }).join('') + '</div></div></div>' +
       (dejaLead ? '' : '<div class="card swcard' + (bs.lead ? ' on' : '') + '"><span class="col" style="gap:3px"><span style="font-size:15px;font-weight:700">Passer en lead</span><span class="muted" style="font-size:12px">' + (bs.lead ? 'Il passe dans tes leads : relances J+2 et J+7' : 'Il reste prospect : rappel dans 30 jours') + '</span></span>' +
         '<button class="switch' + (bs.lead ? ' on' : '') + '" data-act="bslead" role="switch" aria-checked="' + bs.lead + '" aria-label="Passer en lead"><i></i></button></div>') +
       '<button class="btn" data-act="bssave">' + (dejaLead ? 'ENREGISTRER' : 'TERMINER LE BILAN') + '</button></main>';
+  }
+  /* ---------- Inscription : un contact devient client, son espace est créé par le script (28/12/2026) ---------- */
+  var FORMULES = ['Saga', 'Autonomie', 'Duo', 'À la séance'];
+  var REPAS_CHOIX = [['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['0', 'Pas de suivi']];
+  function lundis() { var t = S.today(), l = S.addDays(t, -((t.getDay() + 6) % 7)); return [0, 7, 14, 21].map(function (n) { return S.addDays(l, n); }); }
+  function ouvrirInscription(c) {
+    var f = String(c.offre || '').split(' · ')[0];
+    st.ins = { formule: FORMULES.indexOf(f) >= 0 ? f : '', debut: S.iso(lundis()[1]), repas: '3', h: [['Pas', '7 000 pas'], ['Sommeil', '23 h – 7 h'], ['', '']] };
+    st.view = 'inscription'; window.scrollTo(0, 0); render();
+  }
+  function lireIns() { root.querySelectorAll('[data-ih]').forEach(function (el) { var p = el.getAttribute('data-ih').split('-'); st.ins.h[+p[0]][+p[1]] = el.value.trim(); }); }
+  function vInscription() {
+    var c = contactById(st.pid), n = st.ins;
+    if (!c || !n) { st.view = 'liste'; return vListe(); }
+    var seance = n.formule === 'À la séance';
+    function choix(act, liste, val) { return '<div class="row" style="gap:6px;flex-wrap:wrap">' + liste.map(function (x) { return '<button class="chip' + (val === x[0] ? ' on' : '') + '" data-act="' + act + '" data-v="' + E(x[0]) + '" aria-pressed="' + (val === x[0]) + '">' + E(x[1]) + '</button>'; }).join('') + '</div>'; }
+    var ls = lundis();
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="insclose" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(nomComplet(c)) + '</a>' +
+      '<div class="col"><span class="over">Nouveau client</span><span class="h1">Inscrire ' + E(c.prenom) + '</span></div>' +
+      '<div class="card" style="gap:10px"><span class="h3">Formule</span>' + choix('insform', FORMULES.map(function (x) { return [x, x]; }), n.formule) + '</div>' +
+      (seance ? '<div class="card"><span class="soft" style="font-size:13px;line-height:1.45">À la séance : pas de programme ni de suivi, donc pas d’espace dans l’appli.</span></div>' :
+        '<div class="card" style="gap:10px"><span class="h3">Début de la semaine 1</span>' + choix('insdeb', ls.map(function (d, i) { return [S.iso(d), (i === 0 && S.iso(d) === S.iso(S.today()) ? 'Aujourd’hui' : 'Lun. ' + S.dateCourte(d))]; }), n.debut) + '</div>' +
+        '<div class="card" style="gap:10px"><span class="h3">Repas à cocher par jour</span>' + choix('insrep', REPAS_CHOIX, n.repas) + '</div>' +
+        '<div class="card" style="gap:10px"><span class="h3">Habitudes</span><span class="muted" style="font-size:12px">Laisse vide pour en avoir moins de 3.</span>' + n.h.map(function (h, i) {
+          return '<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px"><input class="field" data-ih="' + i + '-0" maxlength="40" aria-label="Habitude ' + (i + 1) + '" value="' + E(h[0]) + '" placeholder="Habitude ' + (i + 1) + '" style="text-align:left;padding:0 12px"><input class="field" data-ih="' + i + '-1" maxlength="60" aria-label="Objectif ' + (i + 1) + '" value="' + E(h[1]) + '" placeholder="Objectif" style="text-align:left;padding:0 12px"></div>'; }).join('') + '</div>') +
+      '<button class="btn" data-act="inssave">' + (seance ? 'MARQUER COMME INSCRIT' : 'CRÉER SON ESPACE') + '</button></main>';
+  }
+  function vInscrit() {
+    var o = st.insOk; if (!o) { st.view = 'liste'; return vListe(); }
+    var txt = 'Voici ton espace Saga Trainings, il est personnel : ' + o.lien;
+    return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="insfin" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + 'Tes clients</a>' +
+      '<div class="col"><span class="over">' + E(o.nom) + '</span><span class="h1">' + (o.deja ? 'Espace déjà créé' : 'Espace créé') + '</span></div>' +
+      '<div class="card" style="gap:12px"><span class="h3">Son lien personnel</span><span class="soft" style="font-size:13px;line-height:1.45;word-break:break-all">' + E(o.lien) + '</span>' +
+      '<a class="btn" style="display:flex;align-items:center;justify-content:center;gap:8px" href="' + E(waLien(o.tel) + '?text=' + encodeURIComponent(txt)) + '" target="_blank" rel="noopener" data-act="walink">' + icWa() + 'ENVOYER SUR WHATSAPP</a>' +
+      '<button class="btn ghost" data-act="inscopie">COPIER LE LIEN</button></div>' +
+      '<div class="nextbox"><span class="over">Prochaine action</span><span style="font-size:14px;font-weight:600">Programme à faire : le rappel est dans tes clients</span></div></main>';
+  }
+  /* Rappel « Programme à faire » : rien d'écrit pour la semaine prochaine (ou pour la semaine 1). Disparaît quand les séances sont écrites. */
+  function programmeAFaire(m, t) {
+    if (m.c.formule === 'À la séance') return null;
+    var avant = S.daysBetween(m.debut, t) < 0, cur = avant ? 0 : S.semaineCourante(m, t), der = 0;
+    m.seances.forEach(function (s) { der = Math.max(der, +s.semaine || 0); });
+    if (der > cur) return null;
+    if (!der) return { rang: 0, why: 'Rien d’écrit · semaine 1 ' + (avant ? 'le ' : 'commencée le ') + S.dateCourte(m.debut) };
+    var fin = S.addDays(m.debut, der * 7 - 1);
+    return { rang: der < cur ? 1 : 2, why: (der < cur ? 'Programme terminé le ' : 'Programme écrit jusqu’au ') + S.dateCourte(fin) };
+  }
+  function blocProgrammes(t) {
+    var l = st.clients.map(function (m) { return { m: m, p: programmeAFaire(m, t) }; }).filter(function (x) { return x.p; }).sort(function (a, b) { return a.p.rang - b.p.rang; });
+    if (!l.length) return '';
+    return '<span class="over">Programmes à faire · ' + l.length + '</span>' + l.map(function (x) {
+      return '<a href="#" class="cdue' + (x.p.rang < 2 ? ' rel' : '') + '" data-act="open" data-id="' + E(x.m.c.id) + '"><span class="col" style="gap:3px;flex:1;min-width:0"><span style="font-size:15px;font-weight:700">' + E(nomComplet(x.m.c)) + '</span><span class="row" style="gap:6px;flex-wrap:wrap"><span class="ctag ' + (x.p.rang < 2 ? 'rel' : 'rap') + '">Programme</span><span class="soft" style="font-size:12px">' + E(x.p.why) + '</span></span></span>' + ic('chev', 18, 'var(--grey)') + '</a>'; }).join('');
   }
   function lireBS() { var an = document.getElementById('bs_anniv'); if (an) st.bs.anniv = an.value.trim(); root.querySelectorAll('[data-bs]').forEach(function (el) { var k = el.getAttribute('data-bs'); (st.bs.r[k] = st.bs.r[k] || {}).t = el.value; }); }
   /* Écriture locale immédiate, puis envoi au script. */
@@ -712,7 +870,7 @@
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (a === 'closebg') { if (ev.target === el) { st.adj = null; render(); } return; }
     if (el.tagName === 'A' && a !== 'wa' && a !== 'walink') ev.preventDefault();
-    var m = st.view === 'fiche' || st.view === 'bilan' || st.view === 'bilans' ? client() : null, v = el.getAttribute('data-v');
+    var m = st.view === 'fiche' || st.view === 'bilan' || st.view === 'bilans' || st.view === 'edit' ? client() : null, v = el.getAttribute('data-v');
     switch (a) {
       case 'retry': start(); break;
       case 'create':
@@ -754,8 +912,71 @@
         var cc = contactById(st.pid); if (!cc || cc.statut === v) return;
         cc.statut = v; ajouterAction(cc.id, v);
         ecrireCt('coach.saveContact', { token: st.token, id: cc.id, statut: v });
-        if (v === 'inscrit') toast('Dis à Claude de créer son espace client'); else toast(v === 'perdu' ? 'Plus de relance' : v === 'lead' ? 'Passé en lead' : 'Repassé en prospect');
+        toast(v === 'perdu' ? 'Plus de relance' : v === 'lead' ? 'Passé en lead' : 'Repassé en prospect');
         render(); break;
+      case 'senew': ouvrirSeance(m, null); break;
+      case 'seopen': ouvrirSeance(m, seanceById(m, id)); break;
+      case 'seclose': st.se = null; st.view = 'fiche'; window.scrollTo(0, 0); render(); break;
+      case 'seadd': lireSE(); var ne = preparerLignes(nouvelExo(v));
+        if (v === 'course') ne.lignes = [['Échauffement', '', ''], ['Corps de séance', '', ''], ['Retour au calme', '', '']];
+        st.se.ex = st.se.ex.filter(function (e) { return e.id || e.nom || genre(e) !== 'exo' || v === 'classique'; }); st.se.ex.push(ne); redessinerSE(); break;
+      case 'sewod': lireSE(); st.se.ex[+id].format = v; redessinerSE(); break;
+      case 'selin': lireSE(); st.se.ex[+id].lignes.push(['', '', '']); redessinerSE(); break;
+      case 'selout': lireSE(); st.se.ex[+id].lignes.splice(+v, 1); redessinerSE(); break;
+      case 'secop': lireSE(); st.se.copie = v; redessinerSE(); break;
+      case 'sejusq': lireSE(); st.se.jusqua = +v; redessinerSE(); break;
+      case 'sedel':
+        lireSE(); var xs = st.se.ex[+v];
+        if (xs.id && m.series[xs.id]) return toast('Des séries sont déjà notées sur cet exercice');
+        st.se.ex.splice(+v, 1); redessinerSE(); break;
+      case 'seup': case 'sedown':
+        lireSE(); var i1 = +v, i2 = a === 'seup' ? i1 - 1 : i1 + 1; if (!st.se.ex[i2]) return;
+        var tmpE = st.se.ex[i1]; st.se.ex[i1] = st.se.ex[i2]; st.se.ex[i2] = tmpE; redessinerSE(); break;
+      case 'setype': lireSE(); st.se.ex[+id].type = v; redessinerSE(); break;
+      case 'seavec': lireSE(); st.se.avec = !st.se.avec; redessinerSE(); break;
+      case 'sejour': lireSE(); st.se.date = st.se.date === v && !st.se.date0 ? '' : v; redessinerSE(); break;
+      case 'sesave':
+        lireSE(); var z = st.se, exs = preparerExos(z.ex);
+        if (!z.nom) return toast('Donne un nom à la séance');
+        if (!exs.length) return toast('Ajoute au moins un exercice');
+        if (z.ex.some(function (e) { return genre(e) !== 'wod' && (e.id || genre(e) === 'cardio') && !e.nom; })) return toast('Donne un nom à chaque exercice et cardio');
+        var ren = z.copie === 'noms' ? z.ex.filter(function (e) { return e.nom0 && e.nom && e.nom0 !== e.nom; }).map(function (e) { return [e.nom0, e.nom]; }) : [];
+        envoyerProg(el, 'coach.saveSeance', { seance_id: z.id, semaine: z.semaine, jour: z.jour, nom: z.nom, avec_coach: z.avec ? 'oui' : 'non', date: z.date !== z.date0 ? z.date : '', exercices: exs, renommer: ren, jusqua: z.copie === 'identique' ? z.jusqua : '' }, function (r) {
+          integrer(m, r); st.se = null; st.view = 'fiche'; st.day = r.seances[0].id;  render(); toast(r.sautees ? 'Enregistrée. Déjà commencées, non touchées : ' + r.sautees : 'Séance enregistrée'); }); break;
+      case 'sesup':
+        lireSE(); if (!st.se.sup) { st.se.sup = true; redessinerSE(); return; }
+        var sid = st.se.id;
+        envoyerProg(el, 'coach.supprimerSeance', { seance_id: sid }, function () { integrer(m, { seances: [], exercices: [] }, sid); st.se = null; st.view = 'fiche'; render(); toast('Séance supprimée'); }); break;
+      case 'secopie':
+        envoyerProg(el, 'coach.copierSemaine', { semaine: +v }, function (r) { integrer(m, r); st.wk = +v + 1; st.day = null; render(); toast('Semaine copiée'); }); break;
+      case 'insopen': var ci = contactById(st.pid); if (ci) ouvrirInscription(ci); break;
+      case 'insclose': st.view = 'contact'; window.scrollTo(0, 0); render(); break;
+      case 'insform': case 'insdeb': case 'insrep':
+        lireIns(); st.ins[a === 'insform' ? 'formule' : a === 'insdeb' ? 'debut' : 'repas'] = v;
+        var y6 = window.scrollY; render(); window.scrollTo(0, y6); break;
+      case 'inssave':
+        lireIns(); var ck = contactById(st.pid), ni = st.ins;
+        if (!ni.formule) return toast('Choisis la formule');
+        if (/^tmp/.test(ck.id)) return toast('Contact en cours d’enregistrement, réessaie');
+        if (ni.formule === 'À la séance') {
+          ck.statut = 'inscrit'; ck.offre = ni.formule; ajouterAction(ck.id, 'inscrit');
+          ecrireCt('coach.saveContact', { token: st.token, id: ck.id, statut: 'inscrit', offre: ni.formule });
+          st.view = 'liste'; render(); toast('Marqué comme inscrit'); break;
+        }
+        if (waNum(ck.telephone).length < 9) return toast('Ajoute d’abord son numéro (Modifier)');
+        var hs = ni.h.filter(function (h) { return h[0]; });
+        el.disabled = true; el.textContent = 'CRÉATION…';
+        S.api('coach.inscrire', { token: st.token, contact_id: ck.id, formule: ni.formule, date_debut: ni.debut, repas_par_jour: ni.repas, whatsapp: waNum(ck.telephone), habitudes: hs }).then(function (o) {
+          ck.statut = 'inscrit';
+          st.insOk = { nom: nomComplet(ck), tel: ck.telephone, deja: o.deja, lien: location.origin + '/app/?c=' + o.jeton };
+          st.tab = 'clients'; st.view = 'inscrit'; window.scrollTo(0, 0); render(); load(true);
+        }).catch(function (e) {
+          el.disabled = false; el.textContent = 'CRÉER SON ESPACE';
+          toast(/action_inconnue/.test(String(e.message)) ? 'Le script doit être mis à jour (version 6)' : 'Pas créé, vérifie ta connexion');
+        }); break;
+      case 'inscopie':
+        (navigator.clipboard ? navigator.clipboard.writeText(st.insOk.lien) : Promise.reject()).then(function () { toast('Lien copié'); }).catch(function () { toast('Copie impossible : sélectionne le lien'); }); break;
+      case 'insfin': st.insOk = null; st.view = 'liste'; st.tab = 'clients'; render(); break;
       case 'cnoteadd':
         var tn = document.getElementById('cnote'), txt = tn ? tn.value.trim() : '';
         if (!txt) return toast('Écris ta note d’abord');

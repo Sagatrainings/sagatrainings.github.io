@@ -2,10 +2,10 @@
  * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
  * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
  * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
- * Version 5 — 27 décembre 2026 (bilan de départ : le client ajoute son poids et son tour de taille).
+ * Version 6 — 28 décembre 2026 (inscription → espace client ; programme modifiable dans l'appli coach ; bilan santé unique).
  */
 
-var VERSION = '5';
+var VERSION = '6';
 
 var TABS = {
   Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif','nom','anniversaire'],
@@ -170,6 +170,37 @@ function clientData_(c, all) {
   };
 }
 
+/* Santé, mode de vie et historique : réservés au coach, retirés de ce que reçoit l'appli client. */
+function sansPrive_(d) {
+  d.bilans.forEach(function (b) {
+    try { var o = JSON.parse(b.reponses || '{}'); ['travail', 'dispos', 'sante', 'histo'].forEach(function (k) { delete o[k]; }); b.reponses = JSON.stringify(o); } catch (e) { b.reponses = ''; }
+  });
+  return d;
+}
+
+/* ---------- Programme ---------- */
+function ecrireLigne_(name, n, obj) { sheet_(name).getRange(n, 1, 1, TABS[name].length).setNumberFormat('@').setValues([toRow_(name, obj)]); }
+/* Vide une ligne (les lignes vides sont ignorées à la lecture) : aucune autre ligne ne bouge. */
+function viderLigne_(name, n) { ecrireLigne_(name, n, {}); }
+function ajouterLignes_(name, objs) {
+  if (!objs.length) return;
+  var sh = sheet_(name), r = sh.getLastRow() + 1, fin = r + objs.length - 1;
+  if (sh.getMaxRows && fin > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), fin - sh.getMaxRows() + 500);
+  sh.getRange(r, 1, objs.length, TABS[name].length).setNumberFormat('@').setValues(objs.map(function (o) { return toRow_(name, o); }));
+}
+function seanceDuClient_(clientId, seanceId) {
+  var s = rows_('Seances').filter(function (x) { return x.id === String(seanceId) && x.client_id === String(clientId); })[0];
+  if (!s) throw new Error('seance_introuvable');
+  if (rows_('Retours_seances').some(function (x) { return x.seance_id === s.id && x.validee === 'oui'; })) throw new Error('deja_faite');
+  return s;
+}
+function commences_() {
+  var o = {};
+  rows_('Series').forEach(function (x) { o[x.exercice_id] = true; });
+  rows_('Retours_exercices').forEach(function (x) { o[x.exercice_id] = true; });
+  return o;
+}
+
 function loadAll_() {
   var all = {};
   ['Seances','Exercices','Planning','Retours_exercices','Retours_seances','Repas','Habitudes','Messages','Journee_type','Bilans_semaine','Bilans','Series'].forEach(function (t) { all[t] = rows_(t); });
@@ -219,7 +250,7 @@ var ACTIONS = {
   /* Client */
   'client.load': function (req) {
     var c = clientByToken_(req.jeton);
-    return clientData_(c, loadAll_());
+    return sansPrive_(clientData_(c, loadAll_()));
   },
 
   'client.saveExo': function (req) {
@@ -433,6 +464,132 @@ var ACTIONS = {
         statut: req.lead ? 'lead' : c.statut, maj: now_() });
       append_('Contacts_actions', { contact_id: c.id, type: 'bilan_fait', date: d, detail: req.lead ? 'lead' : '' });
       return o;
+    });
+  },
+
+  /* Inscription : crée l'espace client à partir du contact. Même numéro = même espace, jamais de doublon. */
+  'coach.inscrire': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var c = rows_('Contacts').filter(function (x) { return x.id === req.contact_id; })[0];
+      if (!c) throw new Error('contact_introuvable');
+      var tel = String(req.whatsapp || '').replace(/\D/g, ''), d = String(req.date_debut || '');
+      if (tel.length < 9) throw new Error('telephone_manquant');
+      if (['Saga', 'Autonomie', 'Duo'].indexOf(req.formule) < 0) throw new Error('formule_invalide');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || new Date(d + 'T12:00:00Z').getUTCDay() !== 1) throw new Error('date_invalide');
+      var tous = rows_('Clients');
+      var client = tous.filter(function (x) { return x.actif !== 'non' && x.whatsapp && x.whatsapp.replace(/\D/g, '').slice(-9) === tel.slice(-9); })[0], deja = !!client;
+      if (!client) {
+        var base = 'c_' + (String(c.prenom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'client'), id = base, n = 2;
+        while (tous.some(function (x) { return x.id === id; })) id = base + n++;
+        client = { id: id, prenom: c.prenom, jeton: 'n' + uid_() + uid_() + uid_(), formule: req.formule, date_debut: d,
+          repas_par_jour: /^[02345]$/.test(String(req.repas_par_jour)) ? String(req.repas_par_jour) : '0', whatsapp: tel, actif: 'oui', nom: c.nom,
+          anniversaire: (String(c.anniversaire).match(/^\d{1,2}\/\d{1,2}/) || [''])[0] };
+        (req.habitudes || []).slice(0, 3).forEach(function (h, i) { client['habitude_' + (i + 1)] = String(h[0] || '').slice(0, 40); client['objectif_' + (i + 1)] = String(h[1] || '').slice(0, 60); });
+        append_('Clients', client);
+      }
+      if (c.statut !== 'inscrit') {
+        upsert_('Contacts', ['id'], { id: c.id, statut: 'inscrit', maj: now_() });
+        append_('Contacts_actions', { contact_id: c.id, type: 'inscrit', date: now_().slice(0, 10), detail: '' });
+      }
+      return { id: client.id, jeton: client.jeton, deja: deja };
+    });
+  },
+
+  /* Programme : crée ou modifie une séance entière. Une séance déjà faite ne change plus. */
+  'coach.saveSeance': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      if (!rows_('Clients').some(function (c) { return c.id === req.client_id; })) throw new Error('client_introuvable');
+      var sem = parseInt(req.semaine, 10), liste = (req.exercices || []).slice(0, 40), s;
+      if (!(sem >= 1 && sem <= 500) || !String(req.nom || '').trim() || !liste.length) throw new Error('seance_invalide');
+      var champs = { jour: String(req.jour || '').slice(0, 20), nom: String(req.nom).slice(0, 60), avec_coach: req.avec_coach === 'oui' ? 'oui' : 'non' };
+      var anciens = [], fait = commences_(), nomAvant = '';
+      if (req.seance_id) {
+        s = seanceDuClient_(req.client_id, req.seance_id);
+        anciens = rows_('Exercices').filter(function (e) { return e.seance_id === s.id; });
+        var gardes = {}; liste.forEach(function (e) { if (e.id) gardes[e.id] = true; });
+        if (anciens.some(function (e) { return !gardes[e.id] && fait[e.id]; })) throw new Error('deja_commence');
+        nomAvant = s.nom;
+        for (var k in champs) s[k] = champs[k];
+        ecrireLigne_('Seances', s._row, s);
+        anciens.forEach(function (e) { if (!gardes[e.id]) viderLigne_('Exercices', e._row); });
+      } else {
+        var ordre = rows_('Seances').filter(function (x) { return x.client_id === req.client_id && +x.semaine === sem; }).reduce(function (m, x) { return Math.max(m, +x.ordre || 0); }, 0) + 1;
+        s = { id: 's' + uid_(), client_id: req.client_id, semaine: sem, ordre: ordre, jour: champs.jour, nom: champs.nom, avec_coach: champs.avec_coach };
+        ajouterLignes_('Seances', [s]);
+      }
+      var nouveaux = [], exos = liste.map(function (e, i) {
+        var vieux = anciens.filter(function (x) { return x.id === e.id; })[0];
+        var o = { id: vieux ? vieux.id : 'e' + uid_(), seance_id: s.id, ordre: i + 1 };
+        ['bloc', 'format', 'nom', 'cible', 'tempo', 'repos', 'consigne', 'contenu'].forEach(function (c) { o[c] = String(e[c] || '').slice(0, c === 'contenu' ? 4000 : c === 'consigne' ? 1000 : 120); });
+        if (vieux) ecrireLigne_('Exercices', vieux._row, o); else nouveaux.push(o);
+        return o;
+      });
+      ajouterLignes_('Exercices', nouveaux);
+      var plan = null;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(req.date || ''))) plan = upsert_('Planning', ['client_id', 'seance_id'], { client_id: req.client_id, semaine: sem, seance_id: s.id, date: req.date, verrouille: 'oui' });
+      if ((req.renommer || []).length) {
+        var faites = {}, avenir = {}; rows_('Retours_seances').forEach(function (x) { if (x.validee === 'oui') faites[x.seance_id] = true; });
+        rows_('Seances').forEach(function (x) { if (x.client_id === req.client_id && +x.semaine > sem && !faites[x.id]) avenir[x.id] = true; });
+        rows_('Exercices').forEach(function (e) {
+          if (!avenir[e.seance_id] || fait[e.id]) return;
+          var p = req.renommer.filter(function (n) { return n[0] === e.nom; })[0];
+          if (p) { e.nom = String(p[1]).slice(0, 120); ecrireLigne_('Exercices', e._row, e); }
+        });
+      }
+      /* Copie demandée : remplace la séance du même nom des semaines suivantes, ou la crée. Jamais une séance faite ou commencée. */
+      var ts = clean_([s]), te = exos.slice(), sautees = 0, fin = Math.min(parseInt(req.jusqua, 10) || 0, sem + 16), ns = [], ne = [];
+      if (fin > sem) {
+        var finies = {}; rows_('Retours_seances').forEach(function (x) { if (x.validee === 'oui') finies[x.seance_id] = true; });
+        var toutes = rows_('Seances').filter(function (x) { return x.client_id === req.client_id; }), exo = rows_('Exercices'), ref = nomAvant || s.nom;
+        for (var w = sem + 1; w <= fin; w++) {
+          var dela = toutes.filter(function (x) { return +x.semaine === w; }), memes = dela.filter(function (x) { return x.nom === ref; });
+          var cible = memes.filter(function (x) { return +x.ordre === +s.ordre; })[0] || memes[0], sid;
+          if (cible) {
+            var siens = exo.filter(function (e) { return e.seance_id === cible.id; });
+            if (finies[cible.id] || siens.some(function (e) { return fait[e.id]; })) { sautees++; continue; }
+            siens.forEach(function (e) { viderLigne_('Exercices', e._row); });
+            cible.nom = s.nom; cible.avec_coach = s.avec_coach; ecrireLigne_('Seances', cible._row, cible); sid = cible.id; ts.push(clean_([cible])[0]);
+          } else {
+            var c2 = clean_([s])[0]; c2.id = sid = 's' + uid_(); c2.semaine = w;
+            c2.ordre = dela.reduce(function (m, x) { return Math.max(m, +x.ordre || 0); }, 0) + 1; c2.jour = 'Jour ' + c2.ordre; ns.push(c2); ts.push(c2);
+          }
+          exos.forEach(function (e) { var d = {}; for (var q in e) d[q] = e[q]; d.id = 'e' + uid_(); d.seance_id = sid; ne.push(d); te.push(d); });
+        }
+        ajouterLignes_('Seances', ns); ajouterLignes_('Exercices', ne);
+      }
+      return { seances: ts, exercices: te, planning: plan, sautees: sautees };
+    });
+  },
+
+  'coach.supprimerSeance': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var s = seanceDuClient_(req.client_id, req.seance_id), fait = commences_();
+      var ex = rows_('Exercices').filter(function (e) { return e.seance_id === s.id; });
+      if (ex.some(function (e) { return fait[e.id]; })) throw new Error('deja_commence');
+      ex.forEach(function (e) { viderLigne_('Exercices', e._row); });
+      rows_('Planning').forEach(function (p) { if (p.seance_id === s.id) viderLigne_('Planning', p._row); });
+      viderLigne_('Seances', s._row);
+      return true;
+    });
+  },
+
+  /* Copie une semaine dans la suivante, seulement si elle est vide. Les jours ne sont pas copiés. */
+  'coach.copierSemaine': function (req) {
+    checkCoach_(req.token);
+    return withLock_(function () {
+      var sem = parseInt(req.semaine, 10), miennes = rows_('Seances').filter(function (x) { return x.client_id === String(req.client_id); });
+      if (miennes.some(function (x) { return +x.semaine === sem + 1; })) throw new Error('semaine_occupee');
+      var exos = rows_('Exercices'), ns = [], ne = [];
+      miennes.filter(function (x) { return +x.semaine === sem; }).forEach(function (s) {
+        var c = clean_([s])[0]; c.id = 's' + uid_(); c.semaine = sem + 1; ns.push(c);
+        exos.filter(function (e) { return e.seance_id === s.id; }).forEach(function (e) { var d = clean_([e])[0]; d.id = 'e' + uid_(); d.seance_id = c.id; ne.push(d); });
+      });
+      if (!ns.length) throw new Error('semaine_vide');
+      ajouterLignes_('Seances', ns); ajouterLignes_('Exercices', ne);
+      return { seances: ns, exercices: ne };
     });
   },
 
