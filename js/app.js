@@ -360,9 +360,52 @@
   function enteteExo(e, titre, lab) {
     var c = S.cible(e.cible), force = estForce(e), noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
     return '<div class="col" style="gap:4px"><div class="between" style="gap:10px"><span class="row" style="gap:8px;flex-wrap:wrap;min-width:0">' + (lab ? '<span class="sslab">' + E(lab) + '</span>' : '') +
-      '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (force ? 'force' : 'muscu') + '">' + (force ? 'Force' : 'Muscu') + '</span></span>' +
+      '<span class="oswald" style="font-size:20px;text-transform:none">' + E(titre) + '</span><span class="etag ' + (emomDe(e) || force ? 'force' : 'muscu') + '">' + (emomDe(e) ? 'EMOM' : force ? 'Force' : 'Muscu') + '</span></span>' +
       boutonVoir(e) + '</div>' +
       '<span class="soft" style="font-size:13px;font-weight:600">' + E(String(e.cible || '').replace(/\s*@[\d,\-–]+/, '')) + (c.rpe ? ' <span style="color:#fff;font-weight:700">@' + E(c.rpe) + '</span>' : '') + '</span></div>';
+  }
+  /* EMOM avec charges : « Deadlift · E2MOM » = une série toutes les 2 min. Minuteur dans la carte, au-dessus des séries. */
+  function emomDe(e) {
+    var x = String(e.nom || '').match(/\be(\d*)mom\b/i), n = S.cible(e.cible).n;
+    return x && n ? { min: +x[1] || 1, n: n } : null;
+  }
+  function emomEtat(e) {
+    var c = emomDe(e), w = st.emom && st.emom.id === e.id ? st.emom : { running: false, before: 0 }, tour = c.min * 60, total = tour * c.n;
+    var el = Math.min(total, w.before + (w.running ? (Date.now() - w.startAt) / 1000 : 0)), fini = el >= total;
+    var i = Math.min(c.n - 1, Math.floor(el / tour)), reste = fini ? 0 : Math.ceil(tour - (el - i * tour));
+    return { c: c, w: w, el: el, total: total, fini: fini, i: i, txt: ('0' + Math.floor(reste / 60)).slice(-2) + ':' + ('0' + reste % 60).slice(-2), pct: (el / total * 100).toFixed(1) };
+  }
+  function emomHtml(e) {
+    var c = emomDe(e), s = st.m.seances.filter(function (x) { return x.id === e.seance_id; })[0];
+    if (!c || (s && S.faite(st.m, s))) return '';
+    var t = emomEtat(e);
+    return '<div class="emom"><div class="between" style="gap:10px"><div class="col" style="gap:2px"><span class="over" id="emn">Série ' + (t.i + 1) + ' / ' + c.n + '</span><span class="oswald emclock" id="emc">' + t.txt + '</span></div>' +
+      '<div class="row" style="gap:8px"><button class="btn" data-act="emgo" data-id="' + E(e.id) + '" style="width:120px">' + (t.fini ? 'TERMINÉ' : t.w.running ? 'PAUSE' : t.el ? 'REPRENDRE' : 'GO') + '</button>' +
+      '<button class="x" data-act="emreset" aria-label="Remettre à zéro">' + ic('reset', 18, '#fff') + '</button></div></div>' +
+      '<div class="bar" style="height:5px"><i id="emb" style="animation:none;width:' + t.pct + '%"></i></div>' +
+      '<span class="soft" style="font-size:12px">1 série toutes les ' + (c.min > 1 ? c.min + ' min' : '60 s') + ' · ' + c.min * c.n + ' min au total</span></div>';
+  }
+  var emTimer = null;
+  function emStop() { clearInterval(emTimer); emTimer = null; keepAwake(false); }
+  function emTick() {
+    var w = st.emom, e = w && findEx(w.id);
+    if (!e || !w.running || st.view !== 'seance' || st.seanceId !== e.seance_id) { if (w) w.running = false; st.emom = null; emStop(); return; }
+    var t = emomEtat(e);
+    if (t.fini) { w.before = t.total; w.running = false; emStop(); beep(3); if (!st.sheet) render(); return; }
+    if (t.i !== w.tour) { w.tour = t.i; beep(2); }
+    var a = document.getElementById('emc'), b = document.getElementById('emn'), d = document.getElementById('emb');
+    if (a) a.textContent = t.txt;
+    if (b) b.textContent = 'Série ' + (t.i + 1) + ' / ' + t.c.n;
+    if (d) d.style.width = t.pct + '%';
+  }
+  function emBouton(id) {
+    var e = findEx(id); if (!e || !emomDe(e)) return;
+    if (!st.emom || st.emom.id !== id) st.emom = { id: id, running: false, before: 0, startAt: 0, tour: 0 };
+    var w = st.emom;
+    if (emomEtat(e).fini) return;
+    if (w.running) { w.before += (Date.now() - w.startAt) / 1000; w.running = false; emStop(); }
+    else { w.running = true; w.startAt = Date.now(); beep(1); keepAwake(true); clearInterval(emTimer); emTimer = setInterval(emTick, 250); }
+    render();
   }
   function carteGroupe(g, idx) {
     var m = st.m;
@@ -394,7 +437,7 @@
         g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</div>';
     } else head = enteteExo(e0, titre);
     var consignes = g.ex.map(function (e) { return e.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
-    return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
+    return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + (g.ex.length === 1 ? emomHtml(e0) : '') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
   }
   function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
   function entetesGrille() { return '<div class="shead"><span></span><span>Objectif</span><span>Kg</span><span>Reps</span><span>RPE</span></div>'; }
@@ -1084,6 +1127,8 @@
       case 'week': st.histWeek = +v; st.view = 'passee'; window.scrollTo(0, 0); render(); break;
       case 'workout':
         st.run = { id: id, running: false, before: 0, startAt: 0 }; st.view = 'workout'; window.scrollTo(0, 0); render(); break;
+      case 'emgo': emBouton(id); break;
+      case 'emreset': emStop(); st.emom = null; render(); break;
       case 'tgo':
         var w = st.run, e = findEx(w.id), tot = dureeMin(e) * 60;
         if (tot && w.before >= tot && String(e.format).toLowerCase() !== 'fortime') return;

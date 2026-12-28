@@ -284,3 +284,6 @@ html[data-vt=left]::view-transition-new(nav),html[data-vt=right]::view-transitio
 .fresh.rouge{background:rgba(217,37,37,.18);color:#FF6B6B}
 
 img.avatar{object-fit:cover;display:block;padding:0}
+
+.emom{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:2px solid var(--red);border-radius:14px}
+.emclock{font-size:40px;line-height:1;font-weight:700;letter-spacing:1px}
