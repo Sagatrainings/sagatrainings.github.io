@@ -261,7 +261,7 @@
   /* Semaine : bande des 7 jours, puis les séances du jour touché */
   function seanceTexte(s) {
     var ex = st.m.exos[s.id] || [], f = ex.length === 1 ? String(ex[0].format || '').toLowerCase() : '';
-    if (f === 'course') return /rameur|v[ée]lo|bike|ski|assault|elliptique|escalier|ergo|natation/i.test(e.nom) ? 'Cardio' : 'Course';
+    if (f === 'course') return /rameur|v[ée]lo|bike|ski|assault|elliptique|escalier|ergo|natation/i.test(ex[0].nom) ? 'Cardio' : 'Course';
     if (['amrap', 'emom', 'fortime', 'hiit'].indexOf(f) >= 0) return 'Cardio';
     var n = groupes(ex).length;
     return (s.avec_coach === 'oui' ? 'Avec le coach' : 'En autonomie') + (n ? ' · ' + n + ' exercice' + (n > 1 ? 's' : '') : '');
