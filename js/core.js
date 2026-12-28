@@ -368,16 +368,16 @@
 
   /* Grands bilans : questions de la fiche de bilan (validée le 06/12/2026).
      n = la question a une note de 1 à 5 ; c = libellé court pour l'avant / après (questions communes aux 3 bilans). */
+  /* Ordre (28/12/2026) : questions générales, puis les 5 notes, puis régularité et prochain objectif (affiché après la régularité). */
   S.QBILAN = {
     /* Bilan santé gratuit = bilan de départ : une seule liste, dans cet ordre (28/12/2026). « prive » : jamais envoyé à l'appli client. */
     depart: [
       { k: 'objectif', q: 'Ton objectif : qu’est-ce que tu veux atteindre, pour quand, et pourquoi maintenant ?' },
       { k: 'travail', q: 'Ton mode de vie (travail, famille, rythme de ta semaine)', prive: 1 },
       { k: 'dispos', q: 'Tes disponibilités (combien d’entraînements par semaine)', prive: 1 },
-      { k: 'sante', q: 'Ton historique de santé (opérations, antécédents, contre-indications, traitement)', prive: 1 },
+      { k: 'sante', q: 'Ton historique de santé (opérations, antécédents, douleurs actuelles, contre-indications, traitement)', prive: 1 },
       { k: 'histo', q: 'Ton historique sportif', prive: 1 },
       { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
-      { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' },
       { k: 'sommeil', q: 'Ton sommeil (coucher, lever, qualité)', n: 1, c: 'Ton sommeil' },
       { k: 'alim', q: 'Ton alimentation (repas, grignotage, ce qui coince)', n: 1, c: 'Ton alimentation' },
       { k: 'energie', q: 'Ton énergie au quotidien', n: 1, c: 'Ton énergie' },
@@ -385,23 +385,20 @@
     ],
     mi: [
       { k: 'objectif', q: 'Ton objectif est-il toujours le bon ?' },
-      { k: 'general', q: 'Ton ressenti général', n: 1 },
-      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
       { k: 'marche', q: 'Ce qui marche bien' },
-      { k: 'coince', q: 'Ce qui coince (séances, alimentation, habitudes)' },
-      { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' },
+      { k: 'coince', q: 'Ce qui coince (séances, douleurs, alimentation, habitudes)' },
+      { k: 'changements', q: 'Changements dans ton quotidien (travail, vacances, déménagement…)' },
+      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
       { k: 'sommeil', q: 'Ton sommeil', n: 1, c: 'Ton sommeil' },
       { k: 'alim', q: 'Ton alimentation', n: 1, c: 'Ton alimentation' },
       { k: 'energie', q: 'Ton énergie au quotidien', n: 1, c: 'Ton énergie' },
-      { k: 'stress', q: 'Ton stress', n: 1, c: 'Ton stress' },
-      { k: 'changements', q: 'Changements dans ton quotidien (travail, vacances, déménagement…)' }
+      { k: 'stress', q: 'Ton stress', n: 1, c: 'Ton stress' }
     ],
     final: [
       { k: 'objectif', q: 'Objectif atteint ? (oui / en partie / non) et pourquoi' },
-      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
       { k: 'change', q: 'Ce qui a le plus changé pour toi' },
       { k: 'dur', q: 'Ce qui a été le plus dur' },
-      { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' },
+      { k: 'corps', q: 'Comment tu te sens dans ton corps ?', n: 1, c: 'Ton corps' },
       { k: 'sommeil', q: 'Ton sommeil', n: 1, c: 'Ton sommeil' },
       { k: 'alim', q: 'Ton alimentation', n: 1, c: 'Ton alimentation' },
       { k: 'energie', q: 'Ton énergie au quotidien', n: 1, c: 'Ton énergie' },
@@ -411,8 +408,9 @@
   };
   S.AIDE_NOTE = '5 = tout va très bien · 1 = ça ne va pas du tout';
   /* Anciennes questions : plus posées, mais leurs réponses restent affichées. */
-  S.ANCIENNES = [{ k: 'pourquoi', q: 'Pourquoi maintenant ?' }, { k: 'lacher', q: 'Ce qui pourrait te faire lâcher' }];
-  S.COMMUNS = ['corps', 'bobos', 'sommeil', 'alim', 'energie', 'stress'];
+  S.ANCIENNES = [{ k: 'pourquoi', q: 'Pourquoi maintenant ?' }, { k: 'lacher', q: 'Ce qui pourrait te faire lâcher' },
+    { k: 'bobos', q: 'Est-ce qu’il y a des bobos qui te gênent pour l’activité ?', n: 1, c: 'Les bobos' }];
+  S.COMMUNS = ['corps', 'sommeil', 'alim', 'energie', 'stress'];
   S.MESURES = [['poids', 'Poids', 'kg'], ['taille', 'Taille', 'cm'], ['photos', 'Photos', '']];
   /* Tests par défaut au premier bilan ; ensuite on reprend ceux du bilan précédent (modifiables, on peut en ajouter). */
   S.TESTS_DEFAUT = ['Squat', 'Bench', 'Deadlift', '2 km rameur'];

@@ -228,7 +228,7 @@
   }
   function estDepart(m, iso) { return iso === S.iso(m.debut); }
   function avecSante(m, iso, b) { var s = b && estDepart(m, iso) && santeDe(m); if (s) b.r = Object.assign({}, b.r, s.r); return b; }
-  /* Vers l'appli client : seulement l'objectif et les 6 notes. Les commentaires et la santé restent côté coach. */
+  /* Vers l'appli client : seulement l'objectif et les 5 notes. Les commentaires et la santé restent côté coach. */
   function reponsesClient(r) {
     var o = {}; if (r.objectif && r.objectif.t) o.objectif = { t: r.objectif.t };
     S.COMMUNS.forEach(function (k) { if (r[k] && r[k].n) o[k] = { n: r[k].n }; }); return o;
@@ -272,14 +272,17 @@
     var m = client(), bd = st.bd, type = S.typeBilan(bd.titre), saga = bd.saga;
     var sante = estDepart(m, bd.date) && santeDe(m); if (sante) return vDepart(m, bd, sante);
     var prec = bilansDeSaga(m, saga).filter(function (x) { return x.iso < bd.date && x.b; });
-    var qs = S.QBILAN[type].map(function (q) {
+    var champ = function (q) {
       var cur = bd.r[q.k] || {}, av = '';
       if (q.n && q.c) av = prec.map(function (x) { var n = x.b.r[q.k] && x.b.r[q.k].n; return n ? (prec.length > 1 ? x.t.slice(0, 3).replace('Mi-', 'Mi') + ' ' : 'Départ : ') + n : ''; }).filter(Boolean).join(' · ');
       return '<div class="col" style="gap:10px;border-top:1px solid var(--line);padding-top:16px">' +
         '<span style="font-size:16px;font-weight:600;line-height:1.4">' + E(q.q) + '</span>' + (q.n ? aideNote() : '') +
         (q.n ? '<div class="between" style="gap:8px"><div class="row" style="gap:6px">' + [1, 2, 3, 4, 5].map(function (v) { return noteBtn(q.k, v, +cur.n === v); }).join('') + '</div><span class="muted" style="font-size:11px;text-align:right">' + E(av) + '</span></div>' : '') +
         '<textarea class="field" data-rt="' + q.k + '" rows="5" style="min-height:120px;font-size:15px;line-height:1.5">' + E(cur.t || '') + '</textarea></div>';
-    }).join('');
+    };
+    var qs = S.QBILAN[type].filter(function (q) { return q.k !== 'prochain'; }).map(champ).join('');
+    var suite = S.QBILAN[type].filter(function (q) { return q.k === 'prochain'; }).map(champ).join('');
+    if (suite) suite = '<div class="card" style="gap:4px"><span class="h3">Et la suite</span>' + suite + '</div>';
     var reg = '';
     if (type !== 'depart') {
       var rr = S.regulariteBilan(m, saga, bd.date);
@@ -310,7 +313,7 @@
     return '<main class="screen" style="padding-bottom:40px"><a href="#" data-act="bfermer" class="row soft" style="font-size:13px;min-height:40px">' + ic('back', 20) + E(m.c.prenom) + '</a>' +
       '<div class="col"><span class="over">Saga ' + saga + ' · ' + S.dateLongue(S.parse(bd.date)) + ' · en salle</span><span class="h1">' + E(bd.titre) + '</span></div>' +
       '<div class="card" style="gap:4px"><span class="h3">Échange</span>' +
-        qs + '</div>' + reg +
+        qs + '</div>' + reg + suite +
       '<div class="card" style="gap:10px"><span class="h3">Mesures</span><div style="display:grid;grid-template-columns:' + tmpl + ';gap:6px"><span></span>' + cols.map(function (c) { return '<span class="muted" style="text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700">' + c + '</span>'; }).join('') + '</div>' + mrows +
       '<span class="muted" style="font-size:11px;line-height:1.4">Photos : lien vers un dossier privé de ton Drive (jamais « toute personne ayant le lien »).</span></div>' +
       '<button class="btn" data-act="bsave">ENREGISTRER LE BILAN</button></main>';
@@ -327,7 +330,8 @@
     var rep = function (x, k) { return x.b.r[k] || {}; };
     var obj = bloc('L’objectif', faits.map(function (x) { return { t: x.t, txt: rep(x, 'objectif').t }; }));
     var suite = bloc('Et la suite', faits.map(function (x) { var ty = S.typeBilan(x.titre); return { t: x.t, txt: rep(x, ty === 'depart' ? 'lacher' : ty === 'mi' ? 'coince' : 'prochain').t }; }));
-    var ress = S.COMMUNS.map(function (k) { var q = S.QBILAN.depart.filter(function (x) { return x.k === k; })[0]; return bloc(q.c, faits.map(function (x) { var r = rep(x, k); return { t: x.t, n: r.n, txt: r.t }; })); }).join('');
+    var vieux = S.ANCIENNES.filter(function (q) { return q.n && faits.some(function (x) { var r = rep(x, q.k); return r.n || r.t; }); });
+    var ress = S.QBILAN.depart.filter(function (q) { return S.COMMUNS.indexOf(q.k) >= 0; }).concat(vieux).map(function (q) { var k = q.k; return bloc(q.c, faits.map(function (x) { var r = rep(x, k); return { t: x.t, n: r.n, txt: r.t }; })); }).join('');
     var mes = S.MESURES.map(function (mz) {
       if (mz[0] === 'photos') return '<div class="between" style="border-top:1px solid var(--line);padding-top:10px;font-size:13px"><span style="font-weight:700">Photos</span><span class="row" style="gap:12px">' + faits.map(function (x) { return lienSur(x.b.m.photos) ? '<a href="' + E(lienSur(x.b.m.photos)) + '" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;text-decoration:underline">' + x.t.replace('-parcours', '') + '</a>' : ''; }).join('') + '</span></div>';
       var vals = faits.map(function (x) { return x.b.m[mz[0]] || ''; });
@@ -610,7 +614,7 @@
   var OFFRES = ['Saga · 1 séance', 'Saga · 2 séances', 'Saga · 3 séances', 'Saga · 4 séances', 'Autonomie', 'À la séance', 'Duo'];
   var BS_Q = S.QBILAN.depart;
   /* Questions du jour + anciennes questions déjà remplies. */
-  function questionsDe(r) { return BS_Q.concat(S.ANCIENNES.filter(function (q) { return r && r[q.k] && r[q.k].t; })); }
+  function questionsDe(r) { return BS_Q.concat(S.ANCIENNES.filter(function (q) { return r && r[q.k] && (r[q.k].t || r[q.k].n); })); }
   function aideNote() { return '<span class="muted" style="font-size:11px;margin-top:-4px">' + S.AIDE_NOTE + '</span>'; }
   function nomComplet(c) { return String(c.prenom || '') + (c.nom ? ' ' + c.nom : ''); }
   function contacts() { return (st.ct && st.ct.contacts) || []; }
