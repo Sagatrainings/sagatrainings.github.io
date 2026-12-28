@@ -381,7 +381,7 @@
         ? '<div class="row" style="font-size:13px;font-weight:700;color:#FF6B6B;background:rgba(217,37,37,.14);border-radius:10px;padding:8px 10px"><span class="dot" style="width:8px;height:8px"></span>' + r.s.retard + ' séance' + (r.s.retard > 1 ? 's' : '') + ' en retard</div>'
         : '<span style="font-size:12px;color:#3DBE7A;font-weight:600">✓ Séances à jour</span>';
       var barre = avant || a === null ? '' :
-        '<div class="col" style="gap:5px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence totale <span style="white-space:nowrap;font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
+        '<div class="col" style="gap:5px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence <span style="white-space:nowrap;font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
         (r.s.sem !== null ? '<span class="soft" style="font-size:12px">Cette semaine ' + r.s.sem + '\u00a0%</span>' : r.s.prev !== null ? '<span class="soft" style="font-size:12px">Sem. dernière ' + r.s.prev + '\u00a0%</span>' : '') + '</div>' +
         '<span style="height:6px;border-radius:3px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:6px;border-radius:3px;width:' + a + '%;background:' + couleurAdh(a) + '"></span></span></div>';
       return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="card" style="gap:10px;border:2px solid ' + (flag ? 'var(--red)' : 'transparent') + '">' +

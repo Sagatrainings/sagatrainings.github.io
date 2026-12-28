@@ -90,6 +90,10 @@
     m.msgs = d.messages || [];
     m.journee = d.journee_type || [];
     m.bilansSem = {}; (d.bilans_semaine || []).forEach(function (b) { m.bilansSem[+b.semaine] = b; });
+    /* Première semaine comptée dans l'adhérence quand les premières étaient des tests : ligne « semaine 0 » de Bilans_semaine,
+       mot = « adherence depuis 3 ». N'agit que sur l'adhérence : programme, XP et dates des bilans ne bougent pas. */
+    var dep = /^adherence depuis (\d+)$/.exec((m.bilansSem[0] || {}).mot || '');
+    m.adhDepuis = dep ? Math.max(1, +dep[1]) : 1;
     m.bilans = {}; (d.bilans || []).forEach(function (b) { m.bilans[b.date] = b; });
     m.series = {}; (d.series || []).forEach(function (x) { (m.series[x.exercice_id] = m.series[x.exercice_id] || {})[+x.serie] = x; });
     return m;
@@ -179,18 +183,18 @@
     poids.forEach(function (x, i) { if (x && du[i]) { p += x; v += x * (f[i] / du[i]); } });
     return p ? Math.round(v / p * 100) : null;
   }
-  S.adherenceDue = function (m, n, t) { return n < 1 ? null : pctAdherence(m, [n], t); };
+  S.adherenceDue = function (m, n, t) { return n < m.adhDepuis ? null : pctAdherence(m, [n], t); };
   /* Adhérence d'une semaine ; rien de dû pour l'instant (lundi matin) : 100 %. */
   S.adherence = function (m, n, t) { if (n < 1) return null; var a = pctAdherence(m, [n], t); return a === null ? 100 : a; };
-  /* Adhérence depuis le début (appli coach). */
+  /* Adhérence depuis le début, ou depuis m.adhDepuis (appli coach). */
   S.adherenceTotale = function (m, t) {
-    var l = [], cur = S.semaineDe(m, t); for (var n = 1; n <= cur; n++) l.push(n);
+    var l = [], cur = S.semaineDe(m, t); for (var n = m.adhDepuis; n <= cur; n++) l.push(n);
     var a = pctAdherence(m, l, t); return a === null ? 100 : a;
   };
   /* Une valeur par semaine depuis le début (semaines où rien n'était dû : absentes). */
   S.courbeAdherence = function (m, t) {
     var l = [], cur = S.semaineDe(m, t);
-    for (var n = 1; n <= cur; n++) { var a = S.adherenceDue(m, n, t); if (a !== null) l.push({ n: n, a: a, cours: n === cur }); }
+    for (var n = m.adhDepuis; n <= cur; n++) { var a = S.adherenceDue(m, n, t); if (a !== null) l.push({ n: n, a: a, cours: n === cur }); }
     return l;
   };
   S.couleurAdh = function (a) { return a === null ? 'var(--grey)' : a >= 80 ? '#3DBE7A' : a >= 50 ? '#F0A23B' : '#FF6B6B'; };

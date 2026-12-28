@@ -772,29 +772,29 @@
   }
   /* Dernier écran : l'adhérence de chaque semaine depuis le début. Toucher une semaine affiche sa valeur. */
   function vCourbe() {
-    var m = st.m, t = S.today(), pts = S.courbeAdherence(m, t), der = pts.length ? pts[pts.length - 1].n : 1, N = Math.max(der, 4);
-    var W = 330, H = 230, g = 34, d = 14, h = 26, b = 28, pas = (W - g - d - 20) / (N - 1);
-    var X = function (n) { return g + 10 + (n - 1) * pas; }, Y = function (a) { return h + (H - h - b) * (1 - a / 100); };
+    var m = st.m, t = S.today(), pts = S.courbeAdherence(m, t), deb = m.adhDepuis, der = pts.length ? pts[pts.length - 1].n : deb, N = Math.max(der, deb + 3);
+    var W = 330, H = 230, g = 34, d = 14, h = 26, b = 28, pas = (W - g - d - 20) / (N - deb);
+    var X = function (n) { return g + 10 + (n - deb) * pas; }, Y = function (a) { return h + (H - h - b) * (1 - a / 100); };
     var sel = pts.filter(function (p) { return p.n === st.courbeSel; })[0] || pts[pts.length - 1];
     var svg = '<rect x="' + g + '" y="' + Y(100) + '" width="' + (W - g - d) + '" height="' + (Y(80) - Y(100)) + '" fill="#3DBE7A" opacity=".13"/>';
     [0, 50, 80, 100].forEach(function (v) {
       svg += '<line x1="' + g + '" x2="' + (W - d) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 80 ? '#3DBE7A' : 'var(--line)') + '" stroke-width="1"/>' +
         '<text x="' + (g - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--soft)">' + v + '</text>';
     });
-    var saut = Math.ceil(N / 8);
-    for (var n = 1; n <= N; n++) if ((n - 1) % saut === 0) svg += '<text x="' + X(n) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="' + (n <= der ? 'var(--soft)' : 'var(--grey)') + '">S' + n + '</text>';
+    var saut = Math.ceil((N - deb + 1) / 8);
+    for (var n = deb; n <= N; n++) if ((n - deb) % saut === 0) svg += '<text x="' + X(n) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="' + (n <= der ? 'var(--soft)' : 'var(--grey)') + '">S' + n + '</text>';
     if (pts.length > 1) svg += '<polyline fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts.map(function (p) { return X(p.n).toFixed(1) + ',' + Y(p.a).toFixed(1); }).join(' ') + '"/>';
     var ray = pas < 12 ? 3 : 5;
     pts.forEach(function (p, i) {
       var av = pts[i - 1], ap = pts[i + 1], bas = (av || ap) && (!av || av.a > p.a) && (!ap || ap.a >= p.a);
       var c = S.couleurAdh(p.a), on = p === sel, r = on ? ray + 2 : ray;
       svg += '<circle cx="' + X(p.n).toFixed(1) + '" cy="' + Y(p.a).toFixed(1) + '" r="' + r + '" fill="' + (p.cours ? 'var(--card)' : c) + '" stroke="' + (p.cours ? c : 'var(--card)') + '" stroke-width="' + (p.cours ? 3 : 2) + '"/>' +
-        (N <= 8 || on ? '<text x="' + X(p.n).toFixed(1) + '" y="' + (bas ? Y(p.a) + r + 14 : Y(p.a) - r - 6).toFixed(1) + '" text-anchor="middle" stroke="var(--card)" stroke-width="3" paint-order="stroke" font-size="12" font-weight="700" fill="#fff">' + p.a + '</text>' : '') +
+        (N - deb < 8 || on ? '<text x="' + X(p.n).toFixed(1) + '" y="' + (bas ? Y(p.a) + r + 14 : Y(p.a) - r - 6).toFixed(1) + '" text-anchor="middle" stroke="var(--card)" stroke-width="3" paint-order="stroke" font-size="12" font-weight="700" fill="#fff">' + p.a + '</text>' : '') +
         '<rect data-act="courbesel" data-v="' + p.n + '" x="' + (X(p.n) - pas / 2).toFixed(1) + '" y="0" width="' + pas.toFixed(1) + '" height="' + H + '" fill="transparent" style="cursor:pointer"/>';
     });
     var phrase = pts.length < 2 ? 'C\'est ton premier point. La courbe se dessine à partir de la semaine prochaine.' : 'Dans la zone verte (80 % et plus), tu es sur la bonne voie. 100 %, c\'est une semaine sans aucun écart.';
     return '<main class="screen" style="padding-bottom:40px">' + backLink('Ta semaine', 'courberetour') +
-      '<div class="col"><span class="over">Depuis le ' + S.dateCourte(m.debut) + '</span><span class="h1">Ton évolution</span></div>' +
+      '<div class="col"><span class="over">Depuis le ' + S.dateCourte(S.lundi(m, deb)) + '</span><span class="h1">Ton évolution</span></div>' +
       '<div class="card" style="gap:12px"><div class="col" style="gap:4px"><span class="h3">Ton adhérence par semaine</span>' +
       (sel ? '<span class="soft" style="font-size:13px">Semaine ' + sel.n + (sel.cours ? ' (en cours)' : '') + ' <b style="color:#fff">' + sel.a + '\u00a0%</b></span>' : '') + '</div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="' + E('Adhérence par semaine : ' + pts.map(function (p) { return 'semaine ' + p.n + ', ' + p.a + ' %'; }).join(' ; ')) + '">' + svg + '</svg>' +
