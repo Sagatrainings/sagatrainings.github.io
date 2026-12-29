@@ -444,9 +444,18 @@
   /* Un seul bouton par exercice, bien visible : vidéo, consigne et note dans le même volet. */
   function boutonVoir(e) {
     var noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
-    return '<button class="voirbtn" data-act="voir" data-id="' + E(e.id) + '" aria-label="Vidéo, consigne et note"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Vidéo · Note' + (noted ? '<i class="vdot"></i>' : '') + '</button>';
+    var vid = window.SAGA_VIDEO(e.nom);
+    return '<button class="voirbtn' + (vid ? '' : ' sans') + '" data-act="voir" data-id="' + E(e.id) + '" aria-label="' + (vid ? 'Vidéo, consigne et note' : 'Consigne et note') + '">' + (vid ? '<svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Vidéo · Note' : 'Note') + (noted ? '<i class="vdot"></i>' : '') + '</button>';
   }
   function noteLien() { return ''; }
+  /* Miniature d'abord : le lecteur YouTube n'est chargé qu'au toucher (données mobiles). */
+  function videoHtml(vid) {
+    return '<button class="vidbox yt" data-act="lirevideo" data-id="' + E(vid) + '" aria-label="Lire la vidéo"><img src="https://i.ytimg.com/vi/' + E(vid) + '/hqdefault.jpg" alt=""><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>';
+  }
+  /* Lignes d'un WOD : le mouvement ouvre sa vidéo s'il en a une. */
+  function nomWod(nom) {
+    return window.SAGA_VIDEO(nom) ? '<button class="wvid" data-act="voirvideo" data-id="' + E(nom) + '" aria-label="Vidéo : ' + E(nom) + '">' + E(nom) + '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' : '<span>' + E(nom) + '</span>';
+  }
   function vSeance() {
     var m = st.m, s = m.seances.filter(function (x) { return x.id === st.seanceId; })[0];
     if (!s) { st.view = 'semaine'; return vSemaine(); }
@@ -535,6 +544,7 @@
         }).join('') + '</div>';
       return overlay(body);
     }
+    if (sh.type === 'video') return overlay('<div class="between" style="align-items:flex-start"><span class="h2" style="font-size:24px">' + E(String(sh.id).replace(/^min\s*\d+\s*·\s*/i, '')) + '</span>' + xBtn() + '</div>' + videoHtml(window.SAGA_VIDEO(sh.id)));
     var titre, sous = '', bloc = '', type, id;
     if (sh.type === 'exercice') {
       var e = m.exercices ? null : null;
@@ -565,7 +575,7 @@
       : (st.target === 'moi' ? 'Ex. : genou un peu sensible, garder la même charge' : 'Ex. : la dernière série était très dure, on en parle ?');
     var tete = '<div class="between" style="align-items:flex-start"><div class="col"><span class="h2" style="font-size:24px">' + E(titre) + '</span><span class="soft" style="font-size:13px">' + E(sous) + '</span></div>' + xBtn() + '</div>';
     /* ▶ : vidéo et consigne seulement. « + Note » : la note seule, champ prêt à écrire. */
-    if (type === 'exercice') bloc = '<div class="vidbox"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>La vidéo du mouvement arrive bientôt</span></div>' + bloc;
+    if (type === 'exercice' && window.SAGA_VIDEO(titre)) bloc = videoHtml(window.SAGA_VIDEO(titre)) + bloc;
     body = tete + bloc + notes +
       '<div class="seg"><button data-act="target" data-v="moi" class="' + (st.target === 'moi' ? 'on' : '') + '">Note pour moi</button><button data-act="target" data-v="coach" class="' + (st.target === 'coach' ? 'on' : '') + '">Note pour le coach</button></div>' +
       '<textarea class="field" id="note" rows="3" placeholder="' + E(ph) + '">' + E(sh.draft || '') + '</textarea>' +
@@ -829,7 +839,7 @@
     if (v === 'seance') {
       var row = qa('.srow').filter(function (r) { return !r.classList.contains('done'); })[0];
       return [
-        [q('.voirbtn') && q('.voirbtn').closest('.col'), 'Chaque exercice a sa vidéo et ma consigne : appuie sur « Vidéo · Note ». Tu peux aussi m’y laisser une note.'],
+        [q('.voirbtn') && q('.voirbtn').closest('.col'), 'Appuie ici pour voir ma consigne et la vidéo du mouvement quand il y en a une. Tu peux aussi m’y laisser une note.'],
         [row, 'Les kg et les reps sont déjà remplis, d’après ton max ou ta dernière séance. Tu as fait autre chose ? Corrige : c’est ce qui me permet d’ajuster.'],
         [row && row.querySelector('.srpe'), 'Puis choisis ton RPE : combien de reps il te restait en réserve. La série passe au vert, elle est validée.'],
         [q('.sfoot'), 'Les WOD s’ouvrent dans leur propre écran, avec le chrono. À la fin, valide ta séance ici.']
@@ -1022,7 +1032,7 @@
     var mm = Math.floor(shown / 60), ss = Math.floor(shown % 60);
     var minute = f === 'emom' && total ? '<span class="soft" id="tmin" style="font-size:14px">Minute ' + Math.min(Math.floor(el / 60) + 1, total / 60) + ' / ' + (total / 60) + '</span>' : '';
     var lignes = S.lignes(e.contenu).map(function (l, i) {
-      return '<div class="between" style="font-size:15px;font-weight:600;' + (i ? 'border-top:1px solid var(--line);padding-top:10px' : '') + '"><span>' + E(l[0]) + '</span><span class="soft">' + E(l.slice(1).join(' · ')) + '</span></div>';
+      return '<div class="between" style="font-size:15px;font-weight:600;' + (i ? 'border-top:1px solid var(--line);padding-top:10px' : '') + '">' + nomWod(l[0]) + '<span class="soft">' + E(l.slice(1).join(' · ')) + '</span></div>';
     }).join('');
     var res = f === 'amrap'
       ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Tours<input class="field" id="r1" inputmode="numeric" placeholder="0" value="' + E(br.r1 || '') + '" style="height:48px;background:var(--card);font-size:18px"></label><label class="soft" style="font-size:12px;display:flex;flex-direction:column;gap:6px;white-space:nowrap">Reps en plus<input class="field" id="r2" inputmode="numeric" placeholder="0" value="' + E(br.r2 || '') + '" style="height:48px;background:var(--card);font-size:18px"></label></div>'
@@ -1173,6 +1183,15 @@
         st.open[id] = !curOpen; st.anim = id; render(); break;
       case 'note': st.sheet = { type: 'exercice', id: id, mode: 'note' }; st.target = 'moi'; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 380); break;
       case 'voir': st.sheet = { type: 'exercice', id: id, mode: 'voir' }; render(); break;
+      case 'voirvideo': st.sheet = { type: 'video', id: id }; render(); break;
+      case 'lirevideo':
+        /* Sans son et en boucle. Remplace la miniature sans redessiner l'écran. */
+        var fr = document.createElement('iframe');
+        fr.className = 'vidbox yt'; fr.title = 'Vidéo du mouvement'; fr.allow = 'autoplay; encrypted-media; fullscreen'; fr.referrerPolicy = 'strict-origin-when-cross-origin';
+        fr.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&mute=1&playsinline=1&loop=1&rel=0&playlist=' + id;
+        var ly = document.createElement('a');
+        ly.className = 'ytlien'; ly.href = 'https://www.youtube.com/shorts/' + id; ly.target = '_blank'; ly.rel = 'noopener'; ly.textContent = 'Elle ne se lance pas ? Ouvrir sur YouTube';
+        el.parentNode.insertBefore(ly, el.nextSibling); el.parentNode.replaceChild(fr, el); break;
       case 'versnote': st.sheet = { type: 'exercice', id: st.sheet.id, mode: 'note' }; st.target = 'moi'; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 50); break;
       case 'meal': st.sheet = { type: 'repas', id: id }; st.target = 'moi'; render(); break;
       case 'target': var ta = document.getElementById('note'); if (ta) st.sheet.draft = ta.value; st.target = v; render(); break;

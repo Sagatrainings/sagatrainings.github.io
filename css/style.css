@@ -296,3 +296,11 @@ img.avatar{object-fit:cover;display:block;padding:0}
 .ivdet{font-size:16px;font-weight:700;min-height:20px}
 .ivclock{font-size:84px;line-height:1.05;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums}
 .ivsuite{font-size:13px;font-weight:600;opacity:.9;min-height:17px}
+/* Vidéos des exercices (YouTube, format vertical) */
+.vidbox.yt{aspect-ratio:9/16;height:min(50vh,460px);width:auto;max-height:none;padding:0;overflow:hidden;position:relative;flex-shrink:0;cursor:pointer}
+.vidbox.yt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vidbox.yt svg{position:relative;background:rgba(10,25,47,.65)}
+.voirbtn.sans{padding:0 15px}
+.wvid{display:flex;align-items:center;gap:8px;background:none;border:0;padding:4px 0;color:inherit;font:inherit;text-align:left}
+.wvid svg{fill:var(--red);flex-shrink:0}
+.ytlien{align-self:center;font-size:12px;color:var(--soft);text-decoration:underline}
