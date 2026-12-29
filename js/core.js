@@ -352,22 +352,62 @@
     }
     return 0;
   };
-  /* Dernière charge faite sur ce mouvement (même nom), avant la séance donnée. */
-  S.derniereCharge = function (m, ex) {
-    var nom = String(ex.nom).trim().toLowerCase(), base = S.nomBase(ex.nom).base.trim().toLowerCase(), best = null, bestBase = null;
-    var ordre = {}; m.seances.forEach(function (s, i) { ordre[s.id] = i; });
-    var cur = ordre[ex.seance_id];
+  /* Séries faites la dernière fois sur ce mouvement, avant la séance donnée : { s: séance, series: [{kg, reps, rpe}] } ou null.
+     D'abord la même séance (même nom) d'une autre semaine : un 4 × 8 se compare au 4 × 8 du même jour, pas au 4 × 4 du dimanche.
+     Puis, à défaut : le même exercice dans une autre séance ; « Dips · back-off » accepte alors un autre « Dips ». */
+  S.derniereFois = function (m, ex) {
+    function norm(x) { return String(x || '').trim().toLowerCase(); }
+    var nom = norm(ex.nom), base = norm(S.nomBase(ex.nom).base), ordre = {}, best = null;
+    m.seances.forEach(function (s, i) { ordre[s.id] = i; });
+    var cur = ordre[ex.seance_id], ici = m.seances[cur];
+    if (!ici) return null;
     m.raw.exercices.forEach(function (e) {
       if (e.id === ex.id || !(ordre[e.seance_id] < cur)) return;
-      var sr = m.series[e.id] || {}, kg = 0;
-      Object.keys(sr).forEach(function (k) { kg = Math.max(kg, S.num(sr[k].kg)); });
-      if (!kg && m.retEx[e.id]) kg = S.num(m.retEx[e.id].kg);
-      if (!kg) return;
-      var n = String(e.nom).trim().toLowerCase(), rang = ordre[e.seance_id];
-      if (n === nom && (!best || rang > best.r)) best = { r: rang, kg: kg };
-      if (S.nomBase(e.nom).base.trim().toLowerCase() === base && (!bestBase || rang > bestBase.r)) bestBase = { r: rang, kg: kg };
+      var n = norm(e.nom), memeBase = norm(S.nomBase(e.nom).base) === base;
+      if (!memeBase) return;
+      var sr = m.series[e.id] || {}, l = Object.keys(sr).sort(function (a, b) { return a - b; }).map(function (k) { return sr[k]; }).filter(function (x) { return x.reps || x.kg; });
+      if (!l.length && m.retEx[e.id] && S.num(m.retEx[e.id].kg)) l = [{ kg: m.retEx[e.id].kg, reps: '', rpe: m.retEx[e.id].rpe }];
+      if (!l.length) return;
+      var s = m.seances[ordre[e.seance_id]], note = (n === nom ? 2 : 0) + (norm(s.nom) === norm(ici.nom) ? 1 : 0);
+      if (!best || note > best.note || (note === best.note && ordre[s.id] > ordre[best.s.id])) best = { note: note, s: s, e: e, series: l };
     });
-    return best ? best.kg : bestBase ? bestBase.kg : 0;
+    return best;
+  };
+  /* Notes laissées la dernière fois sur ce mouvement (machine, élastique, douleur…), même sans série notée. */
+  S.dernieresNotes = function (m, ex) {
+    function norm(x) { return String(x || '').trim().toLowerCase(); }
+    var d = S.derniereFois(m, ex), ordre = {}, src = d && d.e, vus = {};
+    m.seances.forEach(function (s, i) { ordre[s.id] = i; });
+    function de(e) { return m.msgs.filter(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; }); }
+    if (!src) m.raw.exercices.forEach(function (e) {
+      if (norm(e.nom) === norm(ex.nom) && ordre[e.seance_id] < ordre[ex.seance_id] && de(e).length && (!src || ordre[e.seance_id] > ordre[src.seance_id])) src = e;
+    });
+    if (!src) return null;
+    var l = de(src).filter(function (x) { var k = norm(x.texte); return vus[k] ? false : (vus[k] = true); });
+    return { s: m.seances[ordre[src.seance_id]], notes: l };
+  };
+  /* Note et réponse en discussion (même dessin côté client et côté coach) : le client à gauche, le coach à droite. */
+  S.filNote = function (prenom, titre, notes) {
+    var E = S.esc;
+    return '<div class="fil">' + notes.map(function (x, i) {
+      return '<div class="fl"><span class="finit">' + E(String(prenom || '?').trim().charAt(0).toUpperCase()) + '</span><div class="fb">' + (i ? '' : '<span class="fq">' + E(titre) + '</span>') + E(x.texte) + '</div></div>' +
+        (x.reponse ? '<div class="fl rep"><div class="fb">' + E(x.reponse) + '</div><img src="/img/coach-tete.png" width="30" height="30" alt="Coach"></div>' : '');
+    }).join('') + '</div>';
+  };
+  /* Charge la plus lourde de cette dernière fois (kg proposés). */
+  S.derniereCharge = function (m, ex) {
+    var d = S.derniereFois(m, ex);
+    return d ? d.series.reduce(function (a, x) { return Math.max(a, S.num(x.kg)); }, 0) : 0;
+  };
+  /* « 30 kg × 8 @9,5 », les séries identiques qui se suivent regroupées. */
+  S.texteSeries = function (series) {
+    var out = [];
+    series.forEach(function (x) {
+      var kg = S.num(x.kg), r = String(x.rpe || '').replace('.', ','), t = (kg ? S.kgTexte(kg) + ' kg' + (x.reps ? ' × ' + x.reps : '') : x.reps + ' reps') + (r ? ' @' + (r === '6 ou moins' ? '≤6' : r) : '');
+      var d = out[out.length - 1];
+      if (d && d.t === t) d.n++; else out.push({ t: t, n: 1 });
+    });
+    return out.map(function (x) { return (x.n > 1 ? x.n + ' fois ' : '') + x.t; });
   };
 
   /* Grands bilans : questions de la fiche de bilan (validée le 06/12/2026).

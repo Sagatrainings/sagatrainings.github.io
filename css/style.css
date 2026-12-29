@@ -297,10 +297,40 @@ img.avatar{object-fit:cover;display:block;padding:0}
 .ivclock{font-size:84px;line-height:1.05;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums}
 .ivsuite{font-size:13px;font-weight:600;opacity:.9;min-height:17px}
 /* Vidéos des exercices (YouTube, format vertical) */
-.vidbox.yt{aspect-ratio:9/16;height:min(50vh,460px);width:auto;max-height:none;padding:0;overflow:hidden;position:relative;flex-shrink:0;cursor:pointer}
+.vidbox.yt{aspect-ratio:9/16;height:min(36vh,360px);width:auto;max-height:none;padding:0;overflow:hidden;position:relative;flex-shrink:0;cursor:pointer}
 .vidbox.yt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .vidbox.yt svg{position:relative;background:rgba(10,25,47,.65)}
 .voirbtn.sans{padding:0 15px}
 .wvid{display:flex;align-items:center;gap:8px;background:none;border:0;padding:4px 0;color:inherit;font:inherit;text-align:left}
 .wvid svg{fill:var(--red);flex-shrink:0}
 .ytlien{align-self:center;font-size:12px;color:var(--soft);text-decoration:underline}
+/* Rappel de la dernière fois (séance et semaines passées) */
+.dval{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;font-size:12px}
+.dval b{font-weight:600;color:var(--soft);margin-right:2px}
+.dval i{font-style:normal;font-weight:700;color:#fff;background:var(--line);border-radius:7px;padding:3px 7px;white-space:nowrap}
+.sheet>*{flex-shrink:0}
+.pv{font-size:12px;font-weight:600;color:var(--grey);text-align:center;margin-top:-2px;padding-bottom:3px;white-space:nowrap}
+.plab{grid-column:1/3;text-align:right;font-size:11px;padding-right:4px}
+.fil{display:flex;flex-direction:column;gap:7px}
+.fl{display:flex;align-items:flex-end;gap:8px}
+.fl.rep{justify-content:flex-end}
+.finit{width:30px;height:30px;border-radius:50%;background:#3F8FE0;color:#fff;font-family:Oswald,sans-serif;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.fl img{border-radius:50%;border:2px solid var(--red);background:var(--line);object-fit:cover;flex-shrink:0}
+.fb{background:#24528A;color:#fff;border-radius:16px 16px 16px 4px;padding:9px 13px;font-size:14px;font-weight:600;line-height:1.4;max-width:80%;overflow-wrap:anywhere}
+.fl.rep .fb{background:#fff;color:#0A192F;border-radius:16px 16px 4px 16px}
+.fq{display:block;font-size:11px;font-weight:600;color:#BFDDFB;margin-bottom:1px}
+/* Appli coach : séance en tableau */
+.ctab{display:flex;flex-direction:column}
+.cth,.cts{display:grid;grid-template-columns:48px 44px 40px;text-align:right}
+.cth{grid-template-columns:minmax(0,1fr) 48px 44px 40px;font-size:11px;font-weight:600;color:var(--grey);padding-bottom:8px}
+.cth span:first-child{text-align:left}
+.cte{border-top:1px solid var(--line);padding:12px 0;display:flex;flex-direction:column;gap:11px}
+.cte:last-child{padding-bottom:0}
+.ctl{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.ctl b{font-size:14px;font-weight:700;line-height:1.35}
+.ctl small{font-size:12px;color:var(--grey);line-height:1.4}
+.ctv{flex-shrink:0;max-width:60%;font-size:14px;font-weight:600;line-height:1.6;font-variant-numeric:tabular-nums}
+.cts span:last-child{color:var(--soft)}
+.ctr{display:block;text-align:right}
+.ctn{display:flex;flex-direction:column;gap:8px}
+.ctrep{align-self:flex-start;margin-left:38px;height:32px;border-radius:16px;border:1px solid var(--edge);background:none;color:#fff;font-size:12px;font-weight:600;padding:0 14px}

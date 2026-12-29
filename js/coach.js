@@ -67,7 +67,8 @@
   }
 
   /* ---------- Calculs coach ---------- */
-  function nonLus(m) { return m.msgs.filter(function (x) { return x.destinataire === 'coach' && x.lu !== 'oui'; }); }
+  /* Les notes des clients s'affichent dans le programme, sans alerte ni pastille rouge (choix de Geoffrey, 29/12/2026). */
+  function nonLus() { return []; }
   function suivi(m) {
     var t = S.today(), cur = S.semaineCourante(m, t);
     if (S.daysBetween(m.debut, t) < 0) return { retard: 0, adh: null, sem: null, prev: null };
@@ -418,12 +419,12 @@
     var bs = m.bilansSem[st.wk];
     if (bs) sum += '<div class="card" style="gap:6px;padding:12px 14px"><div class="between"><span class="over" style="font-size:10px">Son bilan de la semaine</span><span class="oswald" style="font-size:18px">' + E(bs.ressenti) + '/5</span></div>' +
       (bs.mot ? '<span style="font-size:13px;line-height:1.45">« ' + E(bs.mot) + ' »</span>' : '') + (bs.poids ? '<span class="soft" style="font-size:12px">Poids : ' + E(bs.poids) + ' kg</span>' : '') + '</div>';
-    var days = S.seancesSemaine(m, st.wk).map(function (s) { return carte(m, s, unread); }).join('') || '<div class="empty">Pas de séance programmée cette semaine.</div>';
+    var days = S.seancesSemaine(m, st.wk).map(function (s) { return carte(m, s); }).join('') || '<div class="empty">Pas de séance programmée cette semaine.</div>';
     days += '<button class="btn ghost" data-act="senew">+ AJOUTER UNE SÉANCE</button>';
     if (weeksAll[st.wk] && !weeksAll[st.wk + 1]) days += '<button class="chip" data-act="secopie" data-v="' + st.wk + '" style="align-self:center">Copier cette semaine en semaine ' + ((st.wk % 16) + 1) + '</button>';
     var repasMsgs = m.msgs.filter(function (x) { return x.type_cible === 'repas' && x.destinataire === 'coach' && msgSemaine(m, x) === st.wk; });
-    var repasU = repasMsgs.some(function (x) { return x.lu !== 'oui'; });
-    var repas = repasMsgs.length ? '<div class="card" style="border:2px solid ' + (repasU ? 'var(--red)' : 'transparent') + '"><span class="h3">Messages sur l\'alimentation</span>' + repasMsgs.map(function (x) {
+    var repasU = false;
+    var repas = repasMsgs.length ? '<div class="card" style="border:2px solid ' + (repasU ? 'var(--red)' : 'transparent') + '"><span class="h3">Notes sur l\'alimentation</span>' + repasMsgs.map(function (x) {
       var p = String(x.cible_id).split('#'), nom = m.repasNoms[+p[1] - 1] || 'Repas';
       return '<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:8px"><span class="over" style="font-size:10px">' + E(nom) + ' · ' + S.dateCourte(S.parse(p[0])) + '</span><span style="font-size:13px">' + E(x.texte) + '</span>' + actions(m, x, null) + '</div>';
     }).join('') + '</div>' : '';
@@ -544,35 +545,36 @@
     });
   }
 
-  function carte(m, s, unread) {
+  function carte(m, s) {
     var exos = m.exos[s.id] || [], done = S.faite(m, s), d = S.datePrevue(m, s), t = S.today();
-    var u = unread.some(function (x) { return x.type_cible === 'exercice' && exos.some(function (e) { return e.id === x.cible_id; }); });
     var open = st.day === s.id;
     var status = done ? (d ? S.jourCourt(d) + ' ' + d.getDate() + ' · ' : '') + 'faite' : d ? (d < t ? S.jourCourt(d) + ' ' + d.getDate() + ' · en retard' : S.jourCourt(d) + ' ' + d.getDate() + ' · prévue') : 'pas encore placée';
     var body = '';
     if (open) {
-      body = '<div class="col" style="gap:6px;' + (st.anim === s.id ? 'animation:fadein .28s ease' : '') + '"><div style="display:grid;grid-template-columns:minmax(0,1fr) 54px 40px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px;padding:0 8px"><span>Prescrit</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' +
-        exos.map(function (e) { return ligne(m, e, unread); }).join('') + (done ? '<span class="muted" style="font-size:11px;padding:0 8px">Séance faite : elle ne se modifie plus.</span>' : '<button class="chip" data-act="seopen" data-id="' + E(s.id) + '" style="margin:4px 8px 0;border-color:var(--red);color:#fff">Modifier la séance</button>') + '</div>';
+      body = '<div class="ctab"' + (st.anim === s.id ? ' style="animation:fadein .28s ease"' : '') + '><div class="cth"><span>Exercice</span><span>Kg</span><span>Reps</span><span>RPE</span></div>' +
+        exos.map(function (e) { return ligne(m, e); }).join('') + '</div>' + (done ? '' : '<button class="chip" data-act="seopen" data-id="' + E(s.id) + '" style="border-color:var(--red);color:#fff">Modifier la séance</button>');
     }
-    return '<section class="card" style="gap:8px;border:2px solid ' + (u ? 'var(--red)' : 'transparent') + '"><button data-act="day" data-id="' + E(s.id) + '" style="background:none;border:none;padding:0;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;text-align:left">' +
-      '<span class="row"><span class="h3">' + E(s.jour) + ' · ' + E(s.nom) + '</span>' + (u ? '<span class="dot" style="width:8px;height:8px"></span>' : '') + '</span>' +
-      '<span class="row"><span style="font-size:11px;color:var(--soft);white-space:nowrap">' + status + '</span><span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 18, 'var(--soft)') + '</span></span></button>' + body + '</section>';
+    return '<section class="card" style="gap:12px"><button data-act="day" data-id="' + E(s.id) + '" aria-expanded="' + open + '" style="background:none;border:none;padding:0;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;text-align:left">' +
+      '<span class="col" style="gap:3px;min-width:0"><span style="font-size:12px;font-weight:600;color:' + (done ? '#3DBE7A' : d && d < t ? '#FF7A7A' : 'var(--grey)') + '">' + E(s.jour) + ' · ' + status + '</span><span class="h3">' + E(s.nom) + '</span></span>' +
+      '<span style="display:flex;flex-shrink:0;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 18, 'var(--soft)') + '</span></button>' + body + '</section>';
   }
 
-  function ligne(m, e, unread) {
-    var r = m.retEx[e.id] || {};
+  /* Un exercice : nom et objectif à gauche, une ligne par série à droite, puis la note du client en bulle. */
+  function ligne(m, e) {
+    var r = m.retEx[e.id] || {}, sr = m.series[e.id] || {}, open = st.ex === e.id;
     var msgs = m.msgs.filter(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id && x.destinataire === 'coach'; });
-    var u = unread.some(function (x) { return x.cible_id === e.id && x.type_cible === 'exercice'; });
-    var open = st.ex === e.id;
-    var kg = r.kg || (r.resultat || '–');
-    var head = '<button data-act="ex" data-id="' + E(e.id) + '" ' + (msgs.length ? '' : 'disabled') + ' style="background:none;border:none;padding:0;color:#fff;display:grid;grid-template-columns:minmax(0,1fr) 54px 40px;gap:8px;align-items:center;text-align:left;width:100%;cursor:' + (msgs.length ? 'pointer' : 'default') + '">' +
-      '<span class="col" style="min-width:0"><span class="row" style="font-size:13px;font-weight:700;gap:6px">' + E(e.nom) + (u ? '<span class="dot"></span>' : (msgs.length ? '<span class="dot" style="background:var(--blue-l)"></span>' : '')) + '</span><span class="muted" style="font-size:11px">' + E(e.cible) + '</span></span>' +
-      '<span style="text-align:right;font-size:13px;font-weight:600">' + E(kg) + '</span><span class="soft" style="text-align:right;font-size:13px;font-weight:600">' + E(r.rpe || '–') + '</span></button>';
-    var body = open ? msgs.map(function (x) {
-      return '<div class="col" style="background:var(--bg);border-radius:10px;padding:10px 12px;gap:8px;' + (st.anim === e.id ? 'animation:fadein .28s ease' : '') + '"><span class="over" style="font-size:10px">Message de ' + E(m.c.prenom) + ' · ' + S.dateCourte(S.parse(x.date)) + '</span><span style="font-size:13px;line-height:1.45">' + E(x.texte) + '</span>' + actions(m, x, e) + '</div>';
-    }).join('') : '';
-    return '<div class="col" style="gap:6px;border-radius:10px;padding:8px;' + (u ? 'background:#3A1620;outline:2px solid var(--red)' : '') + '">' + head + body + '</div>';
+    function c(v) { return '<span>' + E(v || '–') + '</span>'; }
+    var ks = Object.keys(sr).sort(function (a, b) { return a - b; });
+    var vals = ks.length ? ks.map(function (k) { var x = sr[k], kg = S.num(x.kg); return '<div class="cts">' + c(kg ? S.kgTexte(kg) : '') + c(x.reps) + c(String(x.rpe || '').replace('6 ou moins', '≤6').replace('.', ',')) + '</div>'; }).join('')
+      : r.resultat ? '<span class="ctr">' + E(r.resultat) + (r.rpe ? ' · @' + E(r.rpe) : '') + '</span>'
+      : '<div class="cts">' + c(r.kg) + c('') + c(r.rpe) + '</div>';
+    var notes = msgs.length ? '<div class="ctn">' + S.filNote(m.c.prenom, m.c.prenom + ' · ' + S.dateCourte(S.parse(msgs[0].date)), msgs) +
+      msgs.filter(function (x) { return !x.reponse; }).map(function (x) { return open ? '<div class="col" style="gap:8px">' + actions(m, x, e) + '</div>' : ''; }).join('') +
+      (open || !msgs.some(function (x) { return !x.reponse; }) ? '' : '<button class="ctrep" data-act="ex" data-id="' + E(e.id) + '">Répondre</button>') +
+      (msgs.some(function (x) { return x.reponse; }) ? ajusterLien(msgs.filter(function (x) { return x.reponse; }).pop(), e) : '') + '</div>' : '';
+    return '<div class="cte"><div class="ctl"><div class="col" style="gap:2px;min-width:0"><b>' + E(e.nom) + '</b><small>' + E(e.cible) + '</small></div><div class="ctv">' + vals + '</div></div>' + notes + '</div>';
   }
+  function ajusterLien(x, e) { return '<button class="ctrep" data-act="adjust" data-id="' + E(x.id) + '" data-ex="' + E(e.id) + '">Ajuster le prochain</button>'; }
 
   function actions(m, x, e) {
     if (x.reponse) return '<span class="reply">Ta réponse : ' + E(x.reponse) + '</span>' + (e ? ajusterBtn(x, e) : '');
@@ -597,7 +599,7 @@
     return '<div class="overlay" data-act="closebg"><div class="sheet" role="dialog"><span class="grab"></span>' +
       '<div class="between" style="align-items:flex-start"><div class="col"><span class="over">Prochain exercice identique</span><span class="h2" style="font-size:24px">' + E(e.nom) + '</span><span class="soft" style="font-size:13px">' + E(titre) + '</span>' + (nx ? '<span class="soft" style="font-size:13px">' + E(nx.ex.cible) + '</span>' : '') + '</div>' +
       '<button class="x" data-act="closeadj" aria-label="Fermer">' + ic('x', 18, '#fff', 2.2) + '</button></div>' +
-      (msg ? '<div class="card" style="gap:3px"><span class="over" style="font-size:10px">Son message</span><span style="font-size:13px">' + E(msg.texte) + '</span></div>' : '') +
+      (msg ? '<div class="card" style="gap:3px"><span class="over" style="font-size:10px">Sa note</span><span style="font-size:13px">' + E(msg.texte) + '</span></div>' : '') +
       (nx ? '' : '<span class="soft" style="font-size:12px">Cette consigne sera gardée en attente. Claude l\'appliquera au prochain « ' + E(e.nom) + ' » quand tu donneras le programme suivant.</span>') +
       '<label class="over" style="display:flex;flex-direction:column;gap:6px">Consigne du coach<textarea class="field" id="cue" rows="4" style="text-transform:none;letter-spacing:0;font-weight:400">' + E(cue) + '</textarea></label>' +
       '<button class="btn" data-act="savecue">ENREGISTRER LA CONSIGNE</button></div></div>';

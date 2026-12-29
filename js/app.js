@@ -3,7 +3,7 @@
   'use strict';
   var S = window.Saga, E = S.esc;
   var root = document.getElementById('app');
-  var st = { m: null, view: 'accueil', open: {}, sheet: null, target: 'moi', run: null, timer: null, histWeek: null, planDraft: null, editHab: null, ser: {}, jour: null, seanceId: null };
+  var st = { m: null, view: 'accueil', open: {}, sheet: null, run: null, timer: null, histWeek: null, planDraft: null, editHab: null, ser: {}, jour: null, seanceId: null };
 
   /* ---------- Icônes ---------- */
   var I = {
@@ -335,13 +335,13 @@
     var prop = max ? Math.round(max * c.pct / 100 / 2.5) * 2.5 : S.derniereCharge(m, e);
     var propKg = prop ? S.kgTexte(prop) : '';
     var repsObj = /^\d+$/.test(c.reps) ? c.reps : '';
-    var sous = S.nomBase(e.nom).sous, out = [];
+    var sous = S.nomBase(e.nom).sous, out = [], prec = S.derniereFois(m, e);
     for (var k = 1; k <= n; k++) {
       var key = e.id + '#' + k, dr = st.ser[key] || {}, sv = sr[k] || {};
       var kg = dr.kg !== undefined ? dr.kg : (sv.kg || (force ? '' : propKg));
       var reps = dr.reps !== undefined ? dr.reps : (sv.reps || '');
       var rpe = dr.rpe !== undefined ? dr.rpe : (sv.rpe || '');
-      out.push({ e: e, k: k, key: key, kg: kg, kgPh: force ? (propKg || 'kg') : (propKg ? propKg : 'kg'), kgProp: force ? propKg : '',
+      out.push({ e: e, k: k, prec: prec, key: key, kg: kg, kgPh: force ? (propKg || 'kg') : (propKg ? propKg : 'kg'), kgProp: force ? propKg : '',
         reps: reps, repsPh: c.reps || 'reps', repsObj: repsObj, rpe: rpe,
         obj: (c.reps ? c.reps + ' reps' : 'Série'), objSous: sous ? sous : (c.pct ? String(c.pct).replace('.', ',') + ' %' : (c.rpe ? '@' + c.rpe : '')) });
     }
@@ -355,7 +355,7 @@
       '<span class="sobj"><span>' + E(l.obj) + '</span><small>' + E(l.objSous) + '</small></span>' +
       '<input class="sin" data-act="sval" data-k="kg" data-key="' + E(l.key) + '" inputmode="decimal" aria-label="Charge en kg" placeholder="' + E(l.kgPh) + '" value="' + E(l.kg) + '">' +
       '<input class="sin" data-act="sval" data-k="reps" data-key="' + E(l.key) + '" inputmode="numeric" aria-label="Répétitions" placeholder="' + E(l.repsPh) + '" value="' + E(l.reps) + '">' +
-      '<button class="srpe' + (l.rpe ? ' has' : '') + '" data-act="rpeopen" data-v="' + E(l.key) + '" aria-label="Choisir le RPE">' + (l.rpe ? E(S.rpeCourt(l.rpe)) : 'RPE') + '</button></div>';
+      '<button class="srpe' + (l.rpe ? ' has' : '') + '" data-act="rpeopen" data-v="' + E(l.key) + '" aria-label="Choisir le RPE">' + (l.rpe ? E(S.rpeCourt(l.rpe)) : 'RPE') + '</button>' + rappelSerie(l) + '</div>';
   }
   function enteteExo(e, titre, lab) {
     var c = S.cible(e.cible), force = estForce(e), noted = st.m.msgs.some(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; });
@@ -409,7 +409,7 @@
   }
   function carteGroupe(g, idx) {
     var m = st.m;
-    if (g.type === 'course') return '<section class="card">' + exo(g.ex[0]) + '</section>';
+    if (g.type === 'course') return '<section class="card">' + exo(g.ex[0]) + notesDernieres(g.ex) + '</section>';
     if (g.type === 'wod') {
       var e = g.ex[0], r = m.retEx[e.id] || {};
       var mv = S.lignes(e.contenu).map(function (l) { return '<span class="row" style="gap:9px;font-size:15px;font-weight:600"><i class="wdot"></i>' + E(l.filter(Boolean).join(' · ')) + '</span>'; }).join('');
@@ -423,7 +423,7 @@
     if (g.type === 'ss') {
       var parts = g.ex.map(function (e, i) {
         var ls = lignesSeries(e); lignes = lignes.concat(ls);
-        return '<div class="col" style="gap:9px;padding-top:8px;border-top:1px solid var(--line)">' + enteteExo(e, e.nom, 'A' + (i + 1)) + entetesGrille() + ls.map(ligneSerieHtml).join('') + noteLien(e) + '</div>';
+        return '<div class="col" style="gap:9px;padding-top:8px;border-top:1px solid var(--line)">' + enteteExo(e, e.nom, 'A' + (i + 1)) + notesDernieres([e]) + entetesGrille() + ls.map(ligneSerieHtml).join('') + noteLien(e) + '</div>';
       }).join('');
       return '<section class="card sscard"><span class="col" style="gap:3px"><span class="over" style="color:#E8C77A">' + E(g.bloc) + '</span><span class="soft" style="font-size:12px">Enchaîne les exercices, puis repos.</span></span>' + parts + '</section>';
     }
@@ -437,7 +437,30 @@
         g.ex.map(function (e) { return '<span class="soft" style="font-size:12px"><b style="color:#fff;font-weight:600">' + E(cap(S.nomBase(e.nom).sous)) + '</b> · ' + E(e.cible) + '</span>'; }).join('') + '</div>';
     } else head = enteteExo(e0, titre);
     var consignes = g.ex.map(function (e) { return e.consigne; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
-    return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + (g.ex.length === 1 ? emomHtml(e0) : '') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
+    return '<section class="card excard">' + head + consignes.map(function (c) { return '<span class="cnote">' + E(c) + '</span>'; }).join('') + notesDernieres(g.ex) + (g.ex.length === 1 ? emomHtml(e0) : '') + entetesGrille() + lignes.map(ligneSerieHtml).join('') + noteLien(e0) + '</section>';
+  }
+  /* « Semaine dernière », « Il y a 2 semaines »… */
+  function quandDerniere(e, d) {
+    var ici = st.m.seances.filter(function (s) { return s.id === e.seance_id; })[0], ec = +ici.semaine - +d.semaine;
+    return ec === 0 ? 'Cette semaine' : ec === 1 ? 'Sem. dernière' : 'Il y a ' + ec + ' sem.';
+  }
+  /* Sous une série : la même série de la dernière fois, alignée sur les colonnes Kg, Reps et RPE. */
+  function rappelSerie(l) {
+    var x = l.prec && l.prec.series[l.k - 1]; if (!x) return '';
+    var kg = S.num(x.kg);
+    return '<span class="pv plab">' + (l.k === 1 ? E(quandDerniere(l.e, l.prec.s)) : '') + '</span><span class="pv">' + (kg ? E(S.kgTexte(kg)) + ' kg' : '–') + '</span><span class="pv">' + E(x.reps || '–') + '</span><span class="pv">' + (x.rpe ? '@' + E(S.rpeCourt(String(x.rpe).replace('.', ','))).replace('≤ ', '≤') : '–') + '</span>';
+  }
+  /* La note de la dernière fois, puis celle d'aujourd'hui, en bulles sous la consigne du coach. */
+  function blocNote(titre, notes) { return notes.length ? S.filNote(st.m.c.prenom, titre, notes) : ''; }
+  function notesDernieres(exs) {
+    var vus = {}, avant = [], quand = '', ici = [];
+    function neuf(x) { return vus[x.id] ? false : (vus[x.id] = true); }
+    exs.forEach(function (e) {
+      var n = S.dernieresNotes(st.m, e);
+      if (n && n.notes.length) { avant = avant.concat(n.notes.filter(neuf)); quand = quand || quandDerniere(e, n.s); }
+      ici = ici.concat(st.m.msgs.filter(function (x) { return x.type_cible === 'exercice' && x.cible_id === e.id; }).filter(neuf));
+    });
+    return blocNote('Toi · ' + quand.replace('Sem.', 'semaine').replace(' sem.', ' semaines').replace('Il y', 'il y').replace('Cette', 'cette'), avant) + blocNote('Toi · aujourd’hui', ici);
   }
   function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
   function entetesGrille() { return '<div class="shead"><span></span><span>Objectif</span><span>Kg</span><span>Reps</span><span>RPE</span></div>'; }
@@ -567,18 +590,15 @@
       }).join('') : '';
       bloc = ''; // le plan est affiché en entier dans Suivi : le volet ne sert qu'aux notes
     }
-    var notes = m.msgs.filter(function (x) { return x.type_cible === type && x.cible_id === id; }).slice(-3).map(function (x) {
-      return '<div class="card" style="gap:4px;background:var(--bg)"><span class="over" style="font-size:10px">' + (x.destinataire === 'coach' ? 'Ton message au coach' : 'Ta note') + ' · ' + S.dateCourte(S.parse(x.date)) + '</span><span style="font-size:13px">' + E(x.texte) + '</span>' +
-        (x.destinataire === 'coach' ? (x.reponse ? '<span class="reply">Réponse du coach : ' + E(x.reponse) + '</span>' : (x.lu === 'oui' ? '<span class="reply">Vu par ton coach</span>' : '')) : '') + '</div>';
-    }).join('');
-    var ph = type === 'repas' ? (st.target === 'moi' ? 'Ex. : resto ce midi, j’ai pris un plat du jour' : 'Ex. : je n’ai pas faim le matin, je peux décaler ?')
-      : (st.target === 'moi' ? 'Ex. : genou un peu sensible, garder la même charge' : 'Ex. : la dernière série était très dure, on en parle ?');
+    var notes = blocNote('Toi · aujourd’hui', m.msgs.filter(function (x) { return x.type_cible === type && x.cible_id === id; }).slice(-3));
+    if (type === 'repas') notes = notes.replace('Toi · aujourd’hui', 'Toi');
+    var ph = type === 'repas' ? 'Ex. : resto ce midi, j’ai pris un plat du jour' : 'Ex. : élastique bleu, genou un peu sensible';
     var tete = '<div class="between" style="align-items:flex-start"><div class="col"><span class="h2" style="font-size:24px">' + E(titre) + '</span><span class="soft" style="font-size:13px">' + E(sous) + '</span></div>' + xBtn() + '</div>';
     /* ▶ : vidéo et consigne seulement. « + Note » : la note seule, champ prêt à écrire. */
     if (type === 'exercice' && window.SAGA_VIDEO(titre)) bloc = videoHtml(window.SAGA_VIDEO(titre)) + bloc;
     body = tete + bloc + notes +
-      '<div class="seg"><button data-act="target" data-v="moi" class="' + (st.target === 'moi' ? 'on' : '') + '">Note pour moi</button><button data-act="target" data-v="coach" class="' + (st.target === 'coach' ? 'on' : '') + '">Note pour le coach</button></div>' +
-      '<textarea class="field" id="note" rows="3" placeholder="' + E(ph) + '">' + E(sh.draft || '') + '</textarea>' +
+      '<label class="col" for="note" style="gap:2px"><span class="h3">Ta note</span><span class="muted" style="font-size:12px">' + (type === 'exercice' ? 'Tu la retrouveras la prochaine fois. Ton coach la voit aussi.' : 'Ton coach la voit aussi.') + '</span></label>' +
+      '<textarea class="field" id="note" rows="2" placeholder="' + E(ph) + '">' + E(sh.draft || '') + '</textarea>' +
       '<button class="btn" data-act="sendnote" data-type="' + type + '" data-id="' + E(id) + '">ENREGISTRER</button>';
     return overlay(body);
   }
@@ -723,14 +743,15 @@
     var ss = S.parDate(m, S.seancesSemaine(m, n)).map(function (s) {
       var done = S.faite(m, s), exos = m.exos[s.id] || [], open = done && !!st.open['p' + s.id];
       var rows = exos.map(function (e) {
-        var r = m.retEx[e.id] || {};
+        var r = m.retEx[e.id] || {}, sr = m.series[e.id] || {}, det = Object.keys(sr).sort(function (a, b) { return a - b; }).map(function (k) { return sr[k]; });
+        if (det.length) return '<div class="col" style="gap:4px;border-top:1px solid var(--line);padding-top:9px"><span style="font-size:13px;font-weight:700">' + E(e.nom) + '</span><span class="muted" style="font-size:11px">Objectif : ' + E(e.cible) + '</span><span class="dval">' + S.texteSeries(det).map(function (x) { return '<i>' + E(x) + '</i>'; }).join('') + '</span></div>';
         return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:9px"><div class="col" style="min-width:0"><span style="font-size:13px;font-weight:700">' + E(e.nom) + '</span><span class="muted" style="font-size:11px">' + E(e.cible) + '</span></div><span style="text-align:right;font-weight:600;font-size:13px">' + E(r.kg || (r.resultat || '–')) + '</span><span class="soft" style="text-align:right;font-weight:600;font-size:13px">' + E(r.rpe || '–') + '</span></div>';
       }).join('');
       var icon = done ? '<span class="okdot" style="width:28px;height:28px">' + ic('check', 15, '#fff', 3) + '</span>' : '<span class="okdot" style="width:28px;height:28px;background:var(--slate)"><span style="width:10px;height:2px;background:var(--grey);border-radius:1px"></span></span>';
       var head = '<span class="col"><span class="h3">' + E(s.nom) + '</span><span class="muted" style="font-size:12px">' + (done ? 'Validée' : 'Non faite') + '</span></span><span class="row">' + icon + (done ? '<span style="display:flex;transition:transform .2s;' + (open ? 'transform:rotate(180deg)' : '') + '">' + ic('down', 20, 'var(--soft)') + '</span>' : '') + '</span>';
       if (!done) return '<div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;background:transparent;border:1px solid var(--line)">' + head + '</div>';
       return '<div class="card" style="gap:8px"><button data-act="popen" data-id="' + E(s.id) + '" aria-expanded="' + open + '" class="between" style="background:none;border:none;padding:0;color:#fff;text-align:left;min-height:44px;width:100%">' + head + '</button>' +
-        (open && rows ? '<div class="col" style="gap:8px;animation:fadein .25s ease"><div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px"><span>Exercice</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>' + rows + '</div>' : '') + '</div>';
+        (open && rows ? '<div class="col" style="gap:8px;animation:fadein .25s ease">' + (exos.every(function (e) { return m.series[e.id]; }) ? '' : '<div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;gap:8px;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:1px"><span>Exercice</span><span style="text-align:right">Kg</span><span style="text-align:right">RPE</span></div>') + rows + '</div>' : '') + '</div>';
     }).join('');
     return '<main class="screen">' + backLink('Ton histoire', 'go', 'historique') +
       '<div class="col"><span class="over">Saga ' + Math.ceil(n / 16) + ' · semaine ' + (((n - 1) % 16) + 1) + '</span><span class="h1">' + S.plageLongue(lun, S.addDays(lun, 6)).toUpperCase() + '</span></div>' +
@@ -839,7 +860,7 @@
     if (v === 'seance') {
       var row = qa('.srow').filter(function (r) { return !r.classList.contains('done'); })[0];
       return [
-        [q('.voirbtn') && q('.voirbtn').closest('.col'), 'Appuie ici pour voir ma consigne et la vidéo du mouvement quand il y en a une. Tu peux aussi m’y laisser une note.'],
+        [q('.voirbtn') && q('.voirbtn').closest('.col'), 'Appuie ici : la vidéo du mouvement quand il y en a une, et ta note. Tu la retrouveras ici la semaine d’après.'],
         [row, 'Les kg et les reps sont déjà remplis, d’après ton max ou ta dernière séance. Tu as fait autre chose ? Corrige : c’est ce qui me permet d’ajuster.'],
         [row && row.querySelector('.srpe'), 'Puis choisis ton RPE : combien de reps il te restait en réserve. La série passe au vert, elle est validée.'],
         [q('.sfoot'), 'Les WOD s’ouvrent dans leur propre écran, avec le chrono. À la fin, valide ta séance ici.']
@@ -1181,7 +1202,7 @@
         var s = m.seances.filter(function (x) { return x.id === id; })[0];
         var curOpen = st.open[id] !== undefined ? st.open[id] : (!S.faite(m, s) && estAujourdhui(s));
         st.open[id] = !curOpen; st.anim = id; render(); break;
-      case 'note': st.sheet = { type: 'exercice', id: id, mode: 'note' }; st.target = 'moi'; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 380); break;
+      case 'note': st.sheet = { type: 'exercice', id: id, mode: 'note' }; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 380); break;
       case 'voir': st.sheet = { type: 'exercice', id: id, mode: 'voir' }; render(); break;
       case 'voirvideo': st.sheet = { type: 'video', id: id }; render(); break;
       case 'lirevideo':
@@ -1192,17 +1213,16 @@
         var ly = document.createElement('a');
         ly.className = 'ytlien'; ly.href = 'https://www.youtube.com/shorts/' + id; ly.target = '_blank'; ly.rel = 'noopener'; ly.textContent = 'Elle ne se lance pas ? Ouvrir sur YouTube';
         el.parentNode.insertBefore(ly, el.nextSibling); el.parentNode.replaceChild(fr, el); break;
-      case 'versnote': st.sheet = { type: 'exercice', id: st.sheet.id, mode: 'note' }; st.target = 'moi'; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 50); break;
-      case 'meal': st.sheet = { type: 'repas', id: id }; st.target = 'moi'; render(); break;
-      case 'target': var ta = document.getElementById('note'); if (ta) st.sheet.draft = ta.value; st.target = v; render(); break;
+      case 'versnote': st.sheet = { type: 'exercice', id: st.sheet.id, mode: 'note' }; render(); setTimeout(function () { var ta = document.getElementById('note'); if (ta) ta.focus(); }, 50); break;
+      case 'meal': st.sheet = { type: 'repas', id: id }; render(); break;
       case 'close': st.sheet = null; render(); break;
       case 'sendnote':
         var txt = (document.getElementById('note') || {}).value || '';
         if (!txt.trim()) { toast('Écris quelque chose avant d\'enregistrer'); return; }
         var type = el.getAttribute('data-type');
-        var tmp = { id: 'tmp' + Date.now(), type_cible: type, cible_id: id, destinataire: st.target, texte: txt.trim(), date: S.iso(S.today()), lu: st.target === 'coach' ? 'non' : 'oui', reponse: '' };
-        m.msgs.push(tmp); st.sheet = null; render(); toast(st.target === 'coach' ? 'Message envoyé à ton coach' : 'Note enregistrée');
-        save('client.sendNote', { type_cible: type, cible_id: id, destinataire: st.target, texte: txt.trim() }).then(function (msg) { Object.assign(tmp, msg); });
+        var tmp = { id: 'tmp' + Date.now(), type_cible: type, cible_id: id, destinataire: 'coach', texte: txt.trim(), date: S.iso(S.today()), lu: 'non', reponse: '' };
+        m.msgs.push(tmp); st.sheet = null; render(); toast('Note enregistrée');
+        save('client.sendNote', { type_cible: type, cible_id: id, destinataire: 'coach', texte: txt.trim() }).then(function (msg) { Object.assign(tmp, msg); });
         break;
       case 'valider':
         st.ser = {};
