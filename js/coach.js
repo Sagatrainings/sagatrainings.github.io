@@ -75,6 +75,49 @@
     return { retard: S.enRetard(m, t).length, adh: S.adherenceTotale(m, t), sem: S.adherenceDue(m, cur, t), prev: S.adherenceDue(m, cur - 1, t) };
   }
   var couleurAdh = S.couleurAdh;
+  /* ---------- Mini-grille de la semaine (même lecture que l'onglet Suivi du client) ----------
+     detail = une ligne par repas et par habitude (fiche client) ; sinon 3 lignes : séances, repas, habitudes (liste). */
+  var HABC = ['#3F8FE0', '#6FB0F2', '#A6D2FA'], C_RE = '#3DBE7A';
+  function miniGrille(m, n, t, detail) {
+    var lun = S.lundi(m, n), isoT = S.iso(t), jours = [], j;
+    for (j = 0; j < 7; j++) { var d = S.addDays(lun, j); jours.push({ d: d, iso: S.iso(d), passe: d < t, futur: d > t }); }
+    var du = S.duSemaine(m, n, t), ss = S.seancesSemaine(m, n), libres = 0, parJour = {};
+    ss.forEach(function (s) {
+      var d = S.datePrevue(m, s), iso = d ? S.iso(d) : '';
+      if (!jours.some(function (x) { return x.iso === iso; })) { iso = S.faite(m, s) ? String((m.retSe[s.id] || {}).date || '').slice(0, 10) : ''; }
+      if (!jours.some(function (x) { return x.iso === iso; })) { if (!S.faite(m, s)) libres++; return; }
+      (parJour[iso] = parJour[iso] || []).push(s);
+    });
+    function ligne(label, f, cell) {
+      return '<span class="mglab">' + E(label) + '</span>' + jours.map(cell).join('') + '<span class="mgtot">' + (f.dus ? f.faits + '/' + f.dus : '–') + '</span>';
+    }
+    /* Part remplie d'une case : k faits sur q. Le jour même, ce qui n'est pas coché n'est pas encore raté. */
+    function part(x, k, q, col) {
+      if (x.futur) return '<span class="mgc fut"></span>';
+      return '<span class="mgc' + (x.passe && !k ? ' ko' : '') + '"' + (k ? ' style="border-color:' + col + ';background:linear-gradient(to top,' + col + ' ' + Math.round(k / q * 100) + '%,' + (x.passe ? 'var(--slate)' : 'transparent') + ' 0)"' : '') + '></span>';
+    }
+    var h = '<span></span>' + jours.map(function (x) { return '<span class="mgj' + (x.iso === isoT ? ' auj' : '') + '">' + S.jourCourt(x.d).charAt(0) + (detail ? ' ' + x.d.getDate() : '') + '</span>'; }).join('') + '<span></span>';
+    h += ligne('Séances', du.seances, function (x) {
+      var l = parJour[x.iso] || [];
+      if (!l.length) return '<span class="mgvide"></span>';
+      return '<span class="mgse">' + l.map(function (s) { return '<i class="' + (S.faite(m, s) ? 'ok' : x.passe ? 'ko' : 'fut') + '"></i>'; }).join('') + '</span>';
+    });
+    if (!m.sansRepas) {
+      var courts = S.repasCourts(m);
+      if (detail) m.repasNoms.forEach(function (nom, i) {
+        var f = { faits: 0, dus: 0 }; jours.forEach(function (x) { var ok = m.repas[x.iso + '#' + (i + 1)] === 'ok'; if (!x.futur && (x.passe || ok)) { f.dus++; if (ok) f.faits++; } });
+        h += ligne(courts[i], f, function (x) { return part(x, m.repas[x.iso + '#' + (i + 1)] === 'ok' ? 1 : 0, 1, C_RE); });
+      });
+      else h += ligne('Repas', du.repas, function (x) { var k = 0; for (var r = 1; r <= m.nRepas; r++) if (m.repas[x.iso + '#' + r] === 'ok') k++; return part(x, k, m.nRepas, C_RE); });
+    }
+    if (m.habActives.length) {
+      if (detail) m.habActives.forEach(function (b, i) { h += ligne(b.label, du.habitudes[i], function (x) { return part(x, m.hab[x.iso + '#' + b.n] ? 1 : 0, 1, HABC[i] || HABC[0]); }); });
+      else h += ligne('Habitudes', du.habitudes.reduce(function (a, b) { return { faits: a.faits + b.faits, dus: a.dus + b.dus }; }, { faits: 0, dus: 0 }), function (x) {
+        return part(x, m.habActives.filter(function (b) { return m.hab[x.iso + '#' + b.n]; }).length, m.habActives.length, HABC[0]);
+      });
+    }
+    return '<div class="mg' + (detail ? ' det' : '') + '">' + h + '</div>' + (libres ? '<span class="muted" style="font-size:11px">' + libres + ' séance' + (libres > 1 ? 's' : '') + (t >= S.addDays(lun, 7) ? ' jamais placée' : ' pas encore placée') + (libres > 1 ? 's' : '') + '</span>' : '');
+  }
   function client() { return st.clients.filter(function (c) { return c.c.id === st.cid; })[0]; }
   function exById(m, id) { return m.raw.exercices.filter(function (e) { return e.id === id; })[0]; }
   function seanceById(m, id) { return m.seances.filter(function (s) { return s.id === id; })[0]; }
@@ -382,9 +425,9 @@
         ? '<div class="row" style="font-size:13px;font-weight:700;color:#FF6B6B;background:rgba(217,37,37,.14);border-radius:10px;padding:8px 10px"><span class="dot" style="width:8px;height:8px"></span>' + r.s.retard + ' séance' + (r.s.retard > 1 ? 's' : '') + ' en retard</div>'
         : '<span style="font-size:12px;color:#3DBE7A;font-weight:600">✓ Séances à jour</span>';
       var barre = avant || a === null ? '' :
-        '<div class="col" style="gap:5px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence <span style="white-space:nowrap;font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
+        '<div class="col" style="gap:8px"><div class="between" style="align-items:baseline"><span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence <span style="white-space:nowrap;font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(a) + '">' + a + ' %</span></span>' +
         (r.s.sem !== null ? '<span class="soft" style="font-size:12px">Cette semaine ' + r.s.sem + '\u00a0%</span>' : r.s.prev !== null ? '<span class="soft" style="font-size:12px">Sem. dernière ' + r.s.prev + '\u00a0%</span>' : '') + '</div>' +
-        '<span style="height:6px;border-radius:3px;background:#0A192F;overflow:hidden;display:block"><span style="display:block;height:6px;border-radius:3px;width:' + a + '%;background:' + couleurAdh(a) + '"></span></span></div>';
+        miniGrille(m, cur, t, false) + '</div>';
       return '<a href="#" data-act="open" data-id="' + E(m.c.id) + '" class="card" style="gap:10px;border:2px solid ' + (flag ? 'var(--red)' : 'transparent') + '">' +
         '<div class="between"><div class="col"><span class="h2" style="font-size:20px;text-transform:none">' + E(nomComplet(m.c)) + '</span><span class="muted" style="font-size:12px">' + (avant ? 'Début le ' + S.dateCourte(m.debut) : 'Saga ' + Math.ceil(cur / 16) + ' · semaine ' + (((cur - 1) % 16) + 1)) + '</span></div>' +
         '<div class="row">' + (r.u ? '<span style="font-size:12px;font-weight:700;background:var(--red);border-radius:20px;padding:5px 10px;white-space:nowrap">' + r.u + ' message' + (r.u > 1 ? 's' : '') + '</span>' : '') + ic('chev', 20, 'var(--grey)') + '</div></div>' +
@@ -413,9 +456,9 @@
       return '<button data-act="wk" data-v="' + w + '" style="flex:0 0 auto;height:46px;min-width:74px;padding:0 10px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px;border:2px solid ' +
         (sel ? 'var(--red);background:var(--red);color:#fff' : u ? 'var(--red);background:#3A1620;color:#fff' : 'var(--edge);background:transparent;color:var(--soft)') + '">Sem ' + (((w - 1) % 16) + 1) + (u ? '<span class="dot" style="background:#fff"></span>' : '') + '</button>';
     }).join('') + '<button data-act="wk" data-v="' + (wks[wks.length - 1] + 1) + '" aria-label="Ajouter une semaine" style="flex:0 0 auto;height:46px;min-width:46px;border-radius:12px;font-size:20px;font-weight:700;border:2px dashed var(--edge);background:transparent;color:var(--soft)">+</button>';
-    var sc = S.scoreSemaine(m, st.wk, t);
-    var sum = '<div class="card" style="flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;font-size:12px;color:var(--soft)">' +
-      '<span>Entraînement <b style="color:#fff">' + sc.faites + '/' + sc.seances + '</b></span>' + (m.sansRepas ? '' : '<span>Alimentation <b style="color:#fff">' + (sc.joursComptes ? sc.ecarts + ' écarts sur ' + sc.autorises : '–') + '</b></span>') + '<span>Habitudes <b style="color:#fff">' + (sc.possibles ? Math.round(sc.habitudes * 100) + ' %' : '–') + '</b></span></div>';
+    var lunW = S.lundi(m, st.wk), aw = lunW <= t ? S.adherenceDue(m, st.wk, t) : null;
+    var sum = '<div class="card" style="gap:10px;padding:12px 14px"><div class="between" style="align-items:baseline"><span class="muted" style="font-size:12px">' + S.plage(lunW, S.addDays(lunW, 6)) + '</span>' +
+      (aw === null ? '' : '<span style="font-size:12px;color:var(--soft);font-weight:600">Adhérence <span style="font-family:Oswald,sans-serif;font-size:18px;color:' + couleurAdh(aw) + '">' + aw + '\u00a0%</span></span>') + '</div>' + miniGrille(m, st.wk, t, true) + '</div>';
     var bs = m.bilansSem[st.wk];
     if (bs) sum += '<div class="card" style="gap:6px;padding:12px 14px"><div class="between"><span class="over" style="font-size:10px">Son bilan de la semaine</span><span class="oswald" style="font-size:18px">' + E(bs.ressenti) + '/5</span></div>' +
       (bs.mot ? '<span style="font-size:13px;line-height:1.45">« ' + E(bs.mot) + ' »</span>' : '') + (bs.poids ? '<span class="soft" style="font-size:12px">Poids : ' + E(bs.poids) + ' kg</span>' : '') + '</div>';
