@@ -2,10 +2,11 @@
  * Saga Trainings — script de liaison entre l'application et la « Base Saga ».
  * À coller dans Extensions > Apps Script du Google Sheet « Base Saga – ne pas modifier »,
  * puis à déployer en « Application Web » (Exécuter en tant que : moi / Accès : tout le monde).
- * Version 6 — 28 décembre 2026 (inscription → espace client ; programme modifiable dans l'appli coach ; bilan santé unique).
+ * Version 7 — 30 décembre 2026 (agenda : un rendez-vous « Bilan Prénom Nom » crée le prospect).
+ * Avant de déployer la version 7 : exécuter une fois la fonction « autoriserAgenda » pour accepter l'accès à l'agenda.
  */
 
-var VERSION = '6';
+var VERSION = '7';
 
 var TABS = {
   Clients: ['id','prenom','jeton','formule','date_debut','repas_par_jour','habitude_1','objectif_1','habitude_2','objectif_2','habitude_3','objectif_3','whatsapp','actif','nom','anniversaire'],
@@ -24,11 +25,12 @@ var TABS = {
   Series: ['client_id','exercice_id','serie','kg','reps','rpe','date'],
   Contacts: ['id','prenom','nom','telephone','source','anniversaire','statut','cree_le','bilan_prevu','bilan_date','bilan','offre','onair','maj'],
   Contacts_actions: ['contact_id','type','date','detail'],
+  Agenda: ['event_id','contact_id','date'],
   Reglages: ['cle','valeur']
 };
 
 /* Onglets créés automatiquement la première fois. */
-var NOUVEAUX = { Bilans_semaine: 1, Bilans: 1, Series: 1, Contacts: 1, Contacts_actions: 1 };
+var NOUVEAUX = { Bilans_semaine: 1, Bilans: 1, Series: 1, Contacts: 1, Contacts_actions: 1, Agenda: 1 };
 
 /* ---------- Entrées HTTP ---------- */
 
@@ -227,6 +229,118 @@ function setSetting_(cle, valeur) {
   upsert_('Reglages', ['cle'], { cle: cle, valeur: valeur });
 }
 
+/* ---------- Agenda → prospects (30/12/2026) ----------
+   Rendez-vous « Bilan Prénom Nom », téléphone dans la description. L'agenda est seulement lu, jamais modifié. */
+
+/* À exécuter une fois depuis l'éditeur, avant de déployer : Google demande l'accès à l'agenda. Ne crée rien. */
+function autoriserAgenda() {
+  var l = bilansAgenda_();
+  console.log('Agenda relié. Rendez-vous « Bilan » trouvés : ' + l.length);
+  l.forEach(function (e) { console.log(e.date + ' · ' + e.titre + (e.tel ? ' · numéro trouvé' : ' · pas de numéro')); });
+}
+
+function jourParis_(d) { return Utilities.formatDate(d, 'Europe/Paris', 'yyyy-MM-dd'); }
+function sansAccent_(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function tel9_(x) { var d = String(x || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; }
+
+/* Premier numéro du texte : français (06…, +33 6…, 0033…) ou international avec « + ». */
+function telDans_(txt) {
+  var t = String(txt || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|\u00a0|\u202f/g, ' ');
+  var fr = t.match(/(?:^|[^\d+])(?:(?:\+|00)33[\s.\-]*(?:\(0\)|0)?|0)[\s.\-]*([1-9](?:[\s.\-]*\d){8})(?!\d)/);
+  if (fr) return '0' + fr[1].replace(/\D/g, '');
+  var it = t.match(/\+\d(?:[\s.\-]*\d){8,13}(?!\d)/);
+  return it ? '+' + it[0].replace(/\D/g, '') : '';
+}
+
+/* « Bilan santé : Julie Martin 18h » → Julie / Martin. null si ce n'est pas un bilan de prospect. */
+function nomDuTitre_(titre) {
+  var t = String(titre || '').replace(/[\u00a0\u202f]/g, ' ').trim();
+  if (!/^bilan(?![a-zà-ÿ])/i.test(t)) return null;
+  if (/mi[\s\-]?parcours|\bfinal\b|d[ée]part|comptab/i.test(t)) return null;
+  t = t.replace(/^bilan/i, '').replace(/^[\s:\-–—·]*(?:(?:de\s+)?sant[ée](?![a-zà-ÿ]))?[\s:\-–—·]*(?:gratuit|offert)?[\s:\-–—·]*(?:avec\s+)?/i, '');
+  t = t.split(/\s[\-–—]\s|[(,;:·\/|]/)[0].replace(/\S*\d\S*/g, ' ').replace(/\s+/g, ' ').trim();
+  var mots = t ? t.split(' ') : [];
+  // « MARTIN Julie » : le nom en capitales passe après le prénom.
+  var cap = function (x) { return x.length > 1 && x === x.toUpperCase() && x !== x.toLowerCase(); };
+  if (mots.length > 1 && cap(mots[0]) && !cap(mots[mots.length - 1])) { var n = []; while (mots.length > 1 && cap(mots[0])) n.push(mots.shift()); mots = mots.concat(n); }
+  mots = mots.map(function (x) { return x === x.toLowerCase() || cap(x) ? x.toLowerCase().replace(/(^|[\-'’])([a-zà-ÿ])/g, function (m, a, b) { return a + b.toUpperCase(); }) : x; });
+  return { prenom: (mots[0] || '').slice(0, 60), nom: mots.slice(1).join(' ').slice(0, 80) };
+}
+
+/* Rendez-vous « Bilan » de 7 jours en arrière à 1 an, dans les agendas dont Geoffrey est propriétaire. */
+function bilansAgenda_() {
+  var a = new Date(Date.now() - 7 * 86400000), b = new Date(Date.now() + 365 * 86400000), out = [], vus = {};
+  CalendarApp.getAllOwnedCalendars().forEach(function (cal) {
+    cal.getEvents(a, b, { search: 'bilan' }).forEach(function (e) {
+      var titre = e.getTitle(), p = nomDuTitre_(titre), id = e.getId();
+      if (!p || vus[id]) return;
+      vus[id] = true;
+      out.push({ id: id, titre: String(titre).slice(0, 80), prenom: p.prenom, nom: p.nom, tel: telDans_(e.getDescription()) || telDans_(titre),
+        date: jourParis_(e.isAllDayEvent() ? new Date(e.getStartTime().getTime() + 12 * 3600000) : e.getStartTime()), cree: jourParis_(e.getDateCreated()) });
+    });
+  });
+  return out;
+}
+
+function memePersonne_(e, x, tel) {
+  var a = tel9_(e.tel), b = tel9_(tel);
+  if (a && b) return a === b;
+  if (!e.prenom || sansAccent_(e.prenom) !== sansAccent_(x.prenom)) return false;
+  return sansAccent_(e.nom) === sansAccent_(x.nom);
+}
+
+function syncAgenda_() {
+  var evts = bilansAgenda_(); // lu avant le verrou : si l'agenda échoue, rien n'est touché
+  return withLock_(function () {
+    var auj = now_().slice(0, 10), liens = rows_('Agenda'), contacts = rows_('Contacts'), clients = rows_('Clients'), res = { ok: true, nouveaux: [], incomplets: [] };
+    var parId = {}; liens.forEach(function (l) { parId[l.event_id] = l; });
+    function majContact(c, o) { o.id = c.id; o.maj = now_(); upsert_('Contacts', ['id'], o); for (var k in o) c[k] = o[k]; }
+    function action(id, type, date, detail) { append_('Contacts_actions', { contact_id: id, type: type, date: date, detail: detail || '' }); }
+    evts.forEach(function (e) {
+      var l = parId[e.id], c = l ? contacts.filter(function (x) { return x.id === l.contact_id; })[0] : null;
+      if (l && !c) return;
+      if (!c) {
+        // Déjà client (prénom seul accepté) : c'est un bilan de suivi, pas un prospect.
+        if (clients.some(function (x) { return x.actif !== 'non' && (memePersonne_(e, x, x.whatsapp) || (!e.nom && !e.tel && sansAccent_(e.prenom) === sansAccent_(x.prenom))); })) return;
+        c = contacts.filter(function (x) { return memePersonne_(e, x, x.telephone); })[0];
+        if (!c && (!e.prenom || (!e.nom && !e.tel))) { if (e.date >= auj) res.incomplets.push(e.titre); return; }
+        if (!c) {
+          var cree = e.cree && e.cree < auj ? e.cree : auj;
+          c = { id: 'p' + uid_(), prenom: e.prenom, nom: e.nom, telephone: e.tel, source: '', statut: 'prospect', cree_le: cree, bilan_prevu: e.date, maj: now_() };
+          append_('Contacts', c); contacts.push(c);
+          action(c.id, 'contact', cree, 'Agenda'); action(c.id, 'bilan_prevu', auj, e.date);
+          append_('Agenda', { event_id: e.id, contact_id: c.id, date: e.date });
+          res.nouveaux.push((c.prenom + ' ' + c.nom).trim());
+          return;
+        }
+      }
+      if (!l || l.date !== e.date) {
+        var ouvert = !c.bilan_date && (c.statut === 'prospect' || !c.statut || (c.statut === 'perdu' && e.date >= auj));
+        if (ouvert && c.bilan_prevu !== e.date) {
+          if (c.statut === 'perdu') action(c.id, 'prospect', auj);
+          majContact(c, { bilan_prevu: e.date, statut: 'prospect' });
+          action(c.id, 'bilan_prevu', auj, e.date);
+        }
+        upsert_('Agenda', ['event_id'], { event_id: e.id, contact_id: c.id, date: e.date });
+      }
+      // On complète ce qui manque, sans jamais remplacer ce que Geoffrey a saisi.
+      var plus = {};
+      if (!c.telephone && e.tel) plus.telephone = e.tel;
+      if (!c.nom && e.nom) plus.nom = e.nom;
+      if (plus.telephone || plus.nom) majContact(c, plus);
+    });
+    // Rendez-vous à venir supprimé : le prospect reste, sans date de bilan.
+    var la = {}; evts.forEach(function (e) { la[e.id] = true; });
+    liens.forEach(function (l) {
+      if (la[l.event_id] || !l.date || l.date < auj) return;
+      var c = contacts.filter(function (x) { return x.id === l.contact_id; })[0];
+      if (c && c.statut === 'prospect' && c.bilan_prevu === l.date) majContact(c, { bilan_prevu: '' });
+      upsert_('Agenda', ['event_id'], { event_id: l.event_id, contact_id: l.contact_id, date: '' });
+    });
+    return res;
+  });
+}
+
 function hash_(salt, password) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + password, Utilities.Charset.UTF_8);
   return bytes.map(function (b) { var v = (b < 0 ? b + 256 : b).toString(16); return v.length === 1 ? '0' + v : v; }).join('');
@@ -423,7 +537,10 @@ var ACTIONS = {
   /* Contacts (prospects, leads) et suivi des messages. */
   'coach.contacts': function (req) {
     checkCoach_(req.token);
-    return { contacts: clean_(rows_('Contacts')), actions: clean_(rows_('Contacts_actions')) };
+    // Agenda en panne ou non autorisé : les contacts s'affichent quand même.
+    var agenda;
+    try { agenda = syncAgenda_(); } catch (e) { agenda = { ok: false, erreur: String(e && e.message || e).slice(0, 200) }; }
+    return { contacts: clean_(rows_('Contacts')), actions: clean_(rows_('Contacts_actions')), agenda: agenda };
   },
 
   'coach.saveContact': function (req) {

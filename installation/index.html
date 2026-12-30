@@ -26,12 +26,31 @@
 </head>
 <body>
 <main>
-  <h1>INSTALLER LE SCRIPT</h1>
-  <p class="sub">À faire une seule fois, sur ordinateur. Compte 5 minutes.</p>
+  <h1>METTRE À JOUR LE SCRIPT</h1>
+  <p class="sub">Version 7 : tes rendez-vous « Bilan Prénom Nom » deviennent des prospects. Sur ordinateur, 5 minutes. <b>Respecte l'ordre</b> : l'autorisation avant la publication.</p>
+  <ol>
+    <li><b>Copie le code.</b>
+      <p><button class="copy">COPIER LE CODE</button></p>
+    </li>
+    <li><b>Remplace l'ancien code.</b>
+      <p>Ouvre <a href="https://docs.google.com/spreadsheets/d/1J4kf3JwN96E2FKU4STpZU_LxpIpO1XY9iuq_w3dvE0A/edit" target="_blank" rel="noopener">Base Saga – ne pas modifier</a>, puis <span class="k">Extensions</span> → <span class="k">Apps Script</span>. Clique dans le code, <span class="k">Ctrl + A</span>, <span class="k">Ctrl + V</span>, puis la disquette (Enregistrer).</p>
+    </li>
+    <li><b>Autorise l'agenda.</b>
+      <p>En haut, dans la liste des fonctions, choisis <span class="k">autoriserAgenda</span>, puis clique sur <span class="k">Exécuter</span>. Choisis ton compte et accepte.</p>
+      <p>L'autorisation demandée par Google est large (voir et modifier tes agendas). Ce script ne fait que les lire, il n'y écrit rien.</p>
+      <p>En bas doit s'afficher « Agenda relié ». Sinon, arrête-toi là et envoie-moi une capture : l'appli continue de marcher avec l'ancienne version.</p>
+    </li>
+    <li><b>Publie la nouvelle version.</b>
+      <p><span class="k">Déployer</span> → <span class="k">Gérer les déploiements</span> → le crayon → Version : <span class="k">Nouvelle version</span> → <span class="k">Déployer</span>. L'adresse ne change pas.</p>
+      <p>Ne choisis pas « Nouveau déploiement » : l'adresse changerait et l'appli ne la connaîtrait pas.</p>
+    </li>
+  </ol>
+  <h1 style="margin-top:48px">PREMIÈRE INSTALLATION</h1>
+  <p class="sub">Déjà faite : tu n'en as plus besoin.</p>
   <ol>
     <li><b>Copie le code.</b>
       <p>Touche le bouton : le code est copié, tu n'as rien à sélectionner.</p>
-      <button id="copy">COPIER LE CODE</button>
+      <button class="copy">COPIER LE CODE</button>
     </li>
     <li><b>Ouvre ta base.</b>
       <p>Ouvre <a href="https://docs.google.com/spreadsheets/d/1J4kf3JwN96E2FKU4STpZU_LxpIpO1XY9iuq_w3dvE0A/edit" target="_blank" rel="noopener">Base Saga – ne pas modifier</a>, puis dans le menu du haut : <span class="k">Extensions</span> → <span class="k">Apps Script</span>.</p>
@@ -56,7 +75,7 @@
   <p class="note">Ce script relie l'application Saga Trainings à ta base Google. Il ne contient aucune donnée et ne donne accès à rien sans les liens personnels de tes clients ou ton mot de passe coach.</p>
 </main>
 <script>
-  document.getElementById('copy').addEventListener('click', async function () {
+  document.querySelectorAll('.copy').forEach(function (el) { el.addEventListener('click', async function () {
     var b = this;
     try {
       var txt = await (await fetch('code.txt', { cache: 'no-store' })).text();
@@ -66,7 +85,7 @@
       b.textContent = 'ÉCHEC : ouvre la page du code et copie-le à la main';
       window.open('code.txt', '_blank');
     }
-  });
+  }); });
 </script>
 </body>
 </html>
