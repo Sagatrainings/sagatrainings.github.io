@@ -152,6 +152,8 @@
     while (x < b) { out += '<span style="position:absolute;top:0;font-size:10px;color:var(--grey);text-transform:uppercase;letter-spacing:.5px;left:' + pos(x) + '%">' + MOISC[x.getMonth()] + '</span>'; x = new Date(x.getFullYear(), x.getMonth() + 1, 1); }
     return out;
   }
+  /* Bilan à préparer : cette semaine ou la semaine prochaine (30/12/2026). Avant, rien en rouge. */
+  function bilanProche(d, t) { return S.daysBetween(S.addDays(t, -((t.getDay() + 6) % 7)), d) < 14; }
   function blocSaga(m, t) {
     var g = sagaInfo(m, t), span = S.daysBetween(g.start, g.end);
     function pos(x) { return Math.max(0, Math.min(100, S.daysBetween(g.start, x) / span * 100)); }
@@ -161,9 +163,9 @@
       '<span style="position:absolute;top:13px;height:24px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;left:' + pos(mid) + '%"></span>';
     var reste = g.avant ? 16 : 16 - g.sem;
     var rows = g.bilans.map(function (b, i) {
-      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next, rec0 = m.bilans[S.iso(b.when)], rec = rec0 && (rec0.tests || rec0.reponses) ? rec0 : null, bsf = !rec && i === 0 && g.n === 1 && santeDe(m), nomB = i === 0 && g.n === 1 ? 'Bilan santé (départ)' : b.k, afaire = !rec && n <= 2;
+      var n = S.daysBetween(t, b.when), passe = n < 0, prochain = i === next && bilanProche(b.when, t), rec0 = m.bilans[S.iso(b.when)], rec = rec0 && (rec0.tests || rec0.reponses) ? rec0 : null, bsf = !rec && i === 0 && g.n === 1 && santeDe(m), nomB = i === 0 && g.n === 1 ? 'Bilan santé (départ)' : b.k, afaire = !rec && n <= 2;
       return '<div class="col" style="background:var(--bg);border-radius:12px;padding:10px 12px;gap:10px;border:2px solid ' + (afaire || (prochain && !rec) ? 'var(--red)' : 'transparent') + '"><div class="row" style="gap:12px">' +
-        '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--red)') + '"></span>' +
+        '<span style="width:12px;height:12px;flex-shrink:0;transform:rotate(45deg);box-sizing:border-box;border-radius:2px;' + (rec || passe ? 'background:#fff' : prochain ? 'background:var(--red)' : 'border:2px solid var(--grey)') + '"></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:13px;font-weight:700">' + nomB + '</span><span style="font-size:12px;color:var(--soft)">' + S.jourCourt(b.when).toLowerCase() + '. ' + S.dateCourte(b.when) + ' · ' + E(b.note) + '</span></span>' +
         '<span style="font-size:11px;font-weight:700;border-radius:20px;padding:5px 10px;white-space:nowrap;' + (rec ? 'background:var(--line);color:var(--soft)' : passe ? 'background:var(--red);color:#fff' : prochain ? 'background:var(--red);color:#fff' : 'color:var(--soft);border:1px solid var(--edge)') + '">' + (rec ? 'Fait' : bsf ? 'Max à ajouter' : passe ? 'À faire' : dans(n)) + '</span></div>' +
         (rec || n <= 2 ? '<a href="#" data-act="' + (rec ? 'bilans' : 'bilan') + '" data-v="' + (rec ? g.n : S.iso(b.when)) + '" data-s="' + g.n + '" data-t="' + E(b.k) + '" style="height:40px;border-radius:12px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;' + (rec ? 'background:var(--line);color:var(--soft)' : 'background:var(--red);color:#fff') + '">' + (rec ? 'Voir les bilans' : bsf ? 'Ajouter ses max' : 'Faire le bilan') + ic('chev', 16, rec ? 'var(--soft)' : '#fff', 2.4) + '</a>' : '') + '</div>';
@@ -175,7 +177,7 @@
       '<div style="position:relative;height:40px;margin:0 6px">' + tick +
       '<span style="position:absolute;top:19px;left:0;right:0;height:12px;border-radius:6px;background:var(--edge)"></span>' +
       '<span style="position:absolute;top:19px;left:0;height:12px;border-radius:6px;background:var(--red);opacity:.55;width:' + pos(t) + '%"></span>' +
-      g.bilans.map(function (b, i) { return losange(pos(b.when), b.when < t, i === next); }).join('') + '</div>' +
+      g.bilans.map(function (b, i) { return losange(pos(b.when), b.when < t, i === next && bilanProche(b.when, t)); }).join('') + '</div>' +
       '<div class="between" style="font-size:10px;color:var(--grey)"><span>S1</span><span>S16</span></div></div>' +
       '<div class="col" style="gap:8px">' + rows + '</div></div>';
   }
@@ -199,7 +201,7 @@
     all.sort(function (x, y) { return x.when - y.when; });
     var up = all.slice(0, 6).map(function (b) {
       var n = S.daysBetween(t, b.when);
-      return '<a href="#" data-act="open" data-id="' + E(b.m.c.id) + '" class="card" style="flex-direction:row;align-items:center;padding:10px 12px;gap:12px;min-height:48px;border:2px solid ' + (n <= 14 ? 'var(--red)' : 'transparent') + '">' +
+      return '<a href="#" data-act="open" data-id="' + E(b.m.c.id) + '" class="card" style="flex-direction:row;align-items:center;padding:10px 12px;gap:12px;min-height:48px;border:2px solid ' + (bilanProche(b.when, t) ? 'var(--red)' : 'transparent') + '">' +
         '<span class="col" style="width:44px;align-items:center;flex-shrink:0"><span class="h1" style="font-size:20px;line-height:1">' + b.when.getDate() + '</span><span style="font-size:10px;color:var(--soft);text-transform:uppercase;letter-spacing:1px">' + MOISC[b.when.getMonth()] + '</span></span>' +
         '<span class="col" style="gap:2px;flex:1;min-width:0"><span style="font-size:14px;font-weight:700">' + E(nomComplet(b.m.c)) + '</span><span style="font-size:12px;color:var(--soft)">' + b.k + '</span></span>' +
         '<span style="font-size:11px;color:var(--soft);white-space:nowrap">' + dans(n) + '</span></a>';

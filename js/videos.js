@@ -4,7 +4,7 @@
    mieux vaut aucune vidéo qu'une vidéo du mauvais mouvement. */
 (function () {
   var LISTE = [
-    ['f1wdNlX69HA', 'squat|back squat'],
+    ['rhuk-9I84uI', 'squat|back squat'],
     ['6hdkqw-Z2Os', 'front squat'],
     ['8wrtlo2Plg4', 'box squat'],
     ['bbxS6EDArAI', 'goblet squat|goblet squats'],
@@ -20,7 +20,6 @@
     ['Zi5jSvoIYmg', 'dips|dips lestes|dips vitesse'],
     ['QljAqza_6RM', 'traction|tractions|tractions lestees|tractions vitesse'],
     ['vbw7ErRTDBI', 'pompes'],
-    ['u4iJ82toEX4', 'pompes assistees'],
     ['EG4IPTeq1Ts', 'rowing barre'],
     ['IylJ3uh3RGw', 'rowing bucheron'],
     ['PuNePBF0fzU', 'tirage vertical'],
@@ -28,7 +27,7 @@
     ['ySxX-jtDTZQ', 'face pull'],
     ['5UrNS3D8nvQ', 'pull apart|band pull-apart'],
     ['3oJctzKOCGc', 'ecarte poulie'],
-    ['SDgHTse-oHI', 'elevations laterales|elevations laterales poulie'],
+    ['SDgHTse-oHI', 'elevations laterales poulie|elevation laterale poulie'],
     ['v8uoWr28DVE', 'curl poulie'],
     ['JjDNaL0_Etk', 'triceps katana|katana|extension katana'],
     ['bQyZEATS8Y8', 'triceps poulie|triceps corde'],
@@ -38,7 +37,31 @@
     ['ETwoEOzleYU', 'burpees|burpee'],
     ['qFUe0MvZlUc', 'burpees broad jump|burpee broad jump'],
     ['cJ6iCMSTGTo', 'devil press'],
-    ['0xk-jzx1pyU', 'sled pull']
+    ['0xk-jzx1pyU', 'sled pull'],
+    ['QCK5xdrUv-o', 'sled push'],
+    ['-y3w_zMm0e8', 'rameur|cal rameur'],
+    ['Wwo-6LCwIt0', 'ski|ski erg|skierg'],
+    ['SZTJxMbTc1I', 'assault|assault bike'],
+    ['cWPHaKYEE54', 'bench|developpe couche'],
+    ['sqeOnXHg4Mo', 'bench machine|developpe couche machine'],
+    ['WQT-Eo_wHEk', 'developpe assis machine'],
+    ['EnAoONAASiA', 'developpe incline machine'],
+    ['mS9_1W0Dwt8', 'developpe decline assis|developpe decline machine'],
+    ['wGzMWgJlBHI', 'strict press machine|developpe militaire machine'],
+    ['2E4BbcI9vWk', 'strict press halteres|developpe militaire halteres'],
+    ['drmYWFU6d4Y', 'elevations laterales|elevations laterales halteres'],
+    ['QuyssxzaJsc', 'elevations laterales machine'],
+    ['-dC_VvX0VF8', 'tirage vertical supination|tirage vertical supination machine'],
+    ['GY3EyJFYueI', 'rowing large machine'],
+    ['ZtkwBXjGbeM', 'barre au front'],
+    ['Cv72gBA337o', 'curl pupitre'],
+    ['45znALTABZw', 'curl incline'],
+    ['0bAjwC4dcsc', 'leg press|presse a cuisses'],
+    ['UMhNORlKN4k', 'hack squat'],
+    ['P50T-WdAbZA', 'belt squat'],
+    ['Ilr7AIjQJ7o', 'hip thrust machine'],
+    ['yjVppKjm5T0', 'leg curl debout'],
+    ['jsr0ZMl1JXE', 'crunch machine']
   ];
   var idx = {};
   LISTE.forEach(function (l) { l[1].split('|').forEach(function (n) { idx[n] = l[0]; }); });
