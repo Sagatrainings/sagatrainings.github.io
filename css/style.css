@@ -347,6 +347,6 @@ img.avatar{object-fit:cover;display:block;padding:0}
 .mgc.fut{border-style:dashed;border-color:var(--line)}
 .mgse{display:flex;gap:2px}
 .mgse i{flex:1;border-radius:5px;border:1.5px dashed var(--edge)}
-.mgse i.ok{background:#fff;border:none}
-.mgse i.ko{background:var(--red);border:none}
+.mgse i.ok{background:var(--red);border:none}
+.mgse i.ko{background:var(--slate);border:none}
 .mgvide{height:2px;width:8px;border-radius:2px;background:var(--line);justify-self:center}
